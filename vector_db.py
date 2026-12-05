@@ -4,10 +4,13 @@ from qdrant_client.models import VectorParams, Distance, PointStruct
 
 
 class QdrantStorage:
-    def __init__(self, url: str | None = None, collection: str = "docs", dim: int = 3072):
-        url = url or os.getenv("QDRANT_URL", "http://localhost:6333")
-        api_key = os.getenv("QDRANT_API_KEY") or None
-        self.client = QdrantClient(url=url, api_key=api_key, timeout=30)
+    def __init__(self, url: str | None = None, collection: str = "docs", dim: int = 3072,
+                 client: QdrantClient | None = None):
+        if client is None:
+            url = url or os.getenv("QDRANT_URL", "http://localhost:6333")
+            api_key = os.getenv("QDRANT_API_KEY") or None
+            client = QdrantClient(url=url, api_key=api_key, timeout=30)
+        self.client = client
         self.collection = collection
         self.dim = dim
         if not self.client.collection_exists(self.collection):
@@ -21,7 +24,8 @@ class QdrantStorage:
         info = self.client.get_collection(self.collection)
         return {
             "points_count": info.points_count or 0,
-            "vectors_count": info.vectors_count or 0,
+            # `vectors_count` was removed from CollectionInfo in newer qdrant-client releases
+            "vectors_count": getattr(info, "indexed_vectors_count", None) or 0,
             "status": str(info.status),
             "dim": self.dim,
         }
@@ -58,12 +62,13 @@ class QdrantStorage:
         self.client.upsert(self.collection, points=points)
 
     def search(self, query_vector, top_k: int = 5):
-        results = self.client.search(
+        # query_points replaces the removed `search` API (qdrant-client >= 1.10)
+        results = self.client.query_points(
             collection_name=self.collection,
-            query_vector=query_vector,
+            query=query_vector,
             with_payload=True,
-            limit=top_k
-        )
+            limit=top_k,
+        ).points
         contexts = []
         sources = set()
 

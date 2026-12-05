@@ -5,7 +5,6 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-client = OpenAI()
 EMBED_MODEL = "text-embedding-3-large"
 EMBED_DIM = 3072
 
@@ -20,8 +19,19 @@ def load_and_chunk_pdf(path: str):
     return chunks
 
 
+_client: OpenAI | None = None
+
+
+def _openai() -> OpenAI:
+    """Create the client on first use, so importing this module needs no API key."""
+    global _client
+    if _client is None:
+        _client = OpenAI()
+    return _client
+
+
 def embed_texts(texts: list[str]) -> list[list[float]]:
-    response = client.embeddings.create(
+    response = _openai().embeddings.create(
         model=EMBED_MODEL,
         input=texts,
     )

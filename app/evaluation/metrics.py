@@ -20,7 +20,7 @@ from collections import Counter
 from typing import Protocol, Sequence
 
 from app.rag.text import SENTENCE_RE as _SENTENCE_RE
-from app.rag.text import STOPWORDS, content_tokens as _content_tokens, tokenize as _tokens
+from app.rag.text import content_tokens as _content_tokens
 
 # ---------------------------------------------------------------- retrieval
 

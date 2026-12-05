@@ -4,7 +4,6 @@ credentials. External calls (embeddings, vector store) are monkeypatched.
 """
 import io
 import sys
-import types
 import pytest
 from unittest.mock import patch, MagicMock
 

@@ -5,7 +5,6 @@ from sqlalchemy.orm import Session
 
 from app.models import (
     Base, User, Organization, Membership, Workspace, KnowledgeBase, Document,
-    Chunk, Conversation, Message, IngestionJob, EvaluationDataset, EvaluationRun,
 )
 from app.models.enums import Role, DocumentStatus
 
