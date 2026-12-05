@@ -8,8 +8,11 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+DEV_JWT_SECRET = "dev-only-insecure-jwt-secret-change-me-in-prod"
 
 
 class Settings(BaseSettings):
@@ -22,7 +25,7 @@ class Settings(BaseSettings):
     debug: bool = False
 
     # --- security ---
-    jwt_secret: str = "dev-insecure-change-me"
+    jwt_secret: str = DEV_JWT_SECRET
     jwt_algorithm: str = "HS256"
     access_token_ttl_minutes: int = 30
     refresh_token_ttl_days: int = 14
@@ -47,6 +50,16 @@ class Settings(BaseSettings):
     reranker: Literal["none", "lexical", "cross-encoder"] = "lexical"
     rerank_candidate_k: int = 10
     cors_origins: list[str] = ["*"]
+
+    @model_validator(mode="after")
+    def _require_real_secret_outside_dev(self):
+        # Refuse to start a non-development deployment that signs tokens with the
+        # public default key, or with one too short for HS256 (RFC 7518 §3.2).
+        if self.environment not in ("development", "test"):
+            if self.jwt_secret == DEV_JWT_SECRET or len(self.jwt_secret.encode()) < 32:
+                raise ValueError("JWT_SECRET must be set to a random value of at least 32 bytes "
+                                 f"when ENVIRONMENT={self.environment!r}")
+        return self
 
     @field_validator("cors_origins", mode="before")
     @classmethod
