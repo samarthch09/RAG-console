@@ -1,5 +1,20 @@
-version: "3.9"
 services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: index
+      POSTGRES_PASSWORD: index
+      POSTGRES_DB: index
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U index -d index"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   qdrant:
     image: qdrant/qdrant:latest
     ports:
@@ -15,17 +30,41 @@ services:
     depends_on:
       - api
 
+  # Original console: PDF ingestion + Q&A UI (main.py), served on :8000.
   api:
     build: .
     ports:
       - "8000:8000"
-    env_file: .env
+    env_file:
+      - path: .env
+        required: false
     environment:
-      - QDRANT_URL=http://qdrant:6333
+      QDRANT_URL: http://qdrant:6333
     depends_on:
       - qdrant
     volumes:
       - ./uploads:/app/uploads
 
+  # v2 platform API (app/): auth, multi-tenant RBAC, hybrid RAG chat, evaluation.
+  # Applies database migrations, then serves on :8001 (docs at /docs).
+  api-v2:
+    build: .
+    command: ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8001"]
+    ports:
+      - "8001:8001"
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql+asyncpg://index:index@postgres:5432/index
+      SYNC_DATABASE_URL: postgresql+psycopg://index:index@postgres:5432/index
+      QDRANT_URL: http://qdrant:6333
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+
 volumes:
+  postgres_data:
   qdrant_storage:

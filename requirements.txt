@@ -1,11 +1,2 @@
-fastapi
-uvicorn[standard]
-inngest
-llama-index-core
-llama-index-readers-file
-python-dotenv
-qdrant-client
-openai
-httpx
-pydantic
-python-multipart
+# Kept for hosts that install from the repo root (e.g. Render); the pinned set lives in requirements/.
+-r requirements/base.txt
