@@ -186,11 +186,40 @@ curl -X POST http://localhost:8000/api/query \
 ## Testing
 
 ```bash
-pip install pytest
-cd tests && pytest -v
+pip install -r requirements/dev.txt
+python -m pytest -q
 ```
 
 Tests mock `QdrantClient` and the embedding calls so the suite runs without any live credentials or network access — useful in CI.
+
+---
+
+## Evaluation
+
+Retrieval and answer quality are measured, not assumed. `app/evaluation/` scores any
+pipeline configuration on a labelled dataset with Recall@k, Precision@k, Hit@k, MRR,
+nDCG@k, answer token-F1, citation precision/recall and a lexical faithfulness proxy,
+broken down by question type. Runs are stored per workspace in Postgres with one row
+per question, so failures can be inspected (`/api/v1/organizations/{org}/workspaces/{ws}/evaluations/...`).
+
+Run the shipped benchmark offline (no API keys) — 36 hand-labelled questions over a
+fictional company handbook ([benchmarks/halcyon-handbook](benchmarks/halcyon-handbook)):
+
+```bash
+python -m app.evaluation.cli benchmarks/halcyon-handbook --out docs/eval
+```
+
+| config | recall@1 | recall@5 | MRR | nDCG@5 |
+|---|---:|---:|---:|---:|
+| sparse (BM25) | 0.681 | 0.903 | 0.812 | 0.825 |
+| dense (hashed n-gram baseline) | 0.653 | 0.875 | 0.801 | 0.798 |
+| **hybrid (RRF)** | **0.681** | **0.931** | **0.831** | **0.843** |
+| hybrid + lexical rerank | 0.583 | 0.806 | 0.698 | 0.718 |
+
+Hybrid fusion beats either retriever alone. The current lexical reranker makes results
+*worse*, which is why it is now off by default in evaluation runs; see
+[ADR-0004](docs/adr/0004-evaluation-framework.md) for the analysis. Pass `--embedder openai`
+to measure real embeddings instead of the offline baseline.
 
 ---
 

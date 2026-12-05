@@ -39,7 +39,11 @@ def register_error_handlers(app: FastAPI) -> None:
     async def _validation(_: Request, exc: RequestValidationError):
         return JSONResponse(
             status_code=422,
-            content=_envelope("validation_error", "Request validation failed", exc.errors()),
+            # Keep only JSON-safe fields: a custom validator's `ctx` holds the raw
+            # exception object, which would otherwise turn this 422 into a 500.
+            content=_envelope("validation_error", "Request validation failed",
+                              [{"loc": list(e.get("loc", ())), "msg": e.get("msg"), "type": e.get("type")}
+                               for e in exc.errors()]),
         )
 
     @app.exception_handler(StarletteHTTPException)

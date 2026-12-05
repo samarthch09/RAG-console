@@ -1,0 +1,76 @@
+# ADR 0004 — Evaluation framework
+
+## Status
+Accepted — Milestone 4.
+
+## Context
+M3 made retrieval configurable (dense / sparse / hybrid, optional rerank) but gave
+no way to tell whether a change helps. Without measurement, "hybrid is better" or
+"reranking improves precision" are guesses.
+
+## Decision
+- **Metrics** (`app/evaluation/metrics.py`): standard binary-relevance IR metrics
+  (Recall@k, Precision@k, Hit@k, MRR, nDCG@k) and offline answer metrics (token
+  F1 against a reference answer, citation precision/recall against the labelled
+  chunks, and `lexical_support`, the share of answer sentences whose content words
+  appear in the cited evidence). `lexical_support` is a **proxy** for faithfulness,
+  not a judgement of meaning; a model-based judge plugs in behind `FaithfulnessJudge`.
+- **Runner** (`app/evaluation/runner.py`): scores one `EvalConfig` against a list of
+  cases, using the pipeline's now-public `retrieve()` and `compose()` stages so
+  retrieval is measured separately from generation. Results are aggregated overall
+  and per question type, with latency p50/p95.
+- **Offline baselines** (`app/evaluation/baselines.py`): a character-n-gram hashed
+  vector retriever and an extractive answerer, so the benchmark and CI run with no
+  API keys. The hashed retriever is a lexical-fuzzy baseline, **not** a semantic
+  embedding model; `--embedder openai` swaps in real embeddings.
+- **Benchmark** (`benchmarks/halcyon-handbook`): 26 chunks, 36 hand-labelled
+  questions (12 keyword, 16 paraphrase, 8 multi-hop) over a fictional handbook.
+- **Persistence + API**: datasets, runs and one `evaluation_results` row per question
+  are stored per workspace in Postgres. Editors create datasets and start runs;
+  any member reads. Workspace and dataset ownership are checked on every route, and
+  cross-tenant access returns 404. A run that raises is stored as `failed` with the
+  error, not lost.
+
+## Results (offline, hashed n-gram dense baseline)
+
+| config | recall@1 | recall@5 | MRR | nDCG@5 |
+|---|---:|---:|---:|---:|
+| sparse (BM25) | 0.681 | 0.903 | 0.812 | 0.825 |
+| dense | 0.653 | 0.875 | 0.801 | 0.798 |
+| hybrid (RRF) | 0.681 | 0.931 | 0.831 | 0.843 |
+| hybrid + lexical rerank | 0.583 | 0.806 | 0.698 | 0.718 |
+
+Full output, including per-type recall and answer metrics: [docs/eval/results.md](../eval/results.md).
+
+**Finding — the lexical reranker hurts.** Reranking drops recall@5 from 0.931 to
+0.806, almost all on paraphrase questions (0.875 → 0.625). Two causes, both visible
+in the per-question results:
+1. It *replaces* the fusion score instead of combining with it, so the ordering that
+   two retrievers agreed on is thrown away.
+2. Jaccard divides by `|query ∪ chunk|`, so short chunks sharing one common word beat
+   longer chunks that actually answer the question (q28 promoted the pagination
+   chunk `api-03` over the canary-rollback chunk `dep-02`).
+
+Consequence: evaluation runs default to `rerank=False`. The live `/chat` pipeline
+still constructs the reranker; replacing it with a cross-encoder (or blending its
+score with the fusion score) and re-running this benchmark is the follow-up.
+
+## Limitations
+- 36 questions is small: one question moves recall@5 by about 0.03. The numbers are a
+  regression signal and a way to compare configurations, not a claim about real
+  enterprise corpora.
+- Extractive answers copy source sentences, so their faithfulness of 1.0 is
+  trivially true; answer metrics become informative once the LLM answerer is
+  evaluated (needs an API key).
+- API runs execute synchronously in the request. Moving them onto the durable job
+  queue is needed before large datasets.
+- Live retrieval is not yet filtered by workspace, so an API eval run uses whatever
+  the configured pipeline indexes.
+
+## Verification
+`python -m pytest -q`: 62 tests. Added for M4: hand-computed metric values (nDCG,
+MRR, F1, support), runner and config validation, dataset label validation, a
+regression floor on the shipped benchmark (hybrid recall@5 >= 0.90 and >= each
+single retriever), and API tests for the full create → run → drill-down flow,
+duplicate names (409), invalid payloads (422), viewer read-only (403), cross-tenant
+isolation (404), and failed-run recording.

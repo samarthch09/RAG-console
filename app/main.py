@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.errors import register_error_handlers
-from app.api.v1.routes import auth, chat, organizations
+from app.api.v1.routes import auth, chat, evaluations, organizations
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.core.responses import ok
@@ -29,6 +29,7 @@ def create_app() -> FastAPI:
     app.include_router(auth.router, prefix="/api/v1")
     app.include_router(organizations.router, prefix="/api/v1")
     app.include_router(chat.router, prefix="/api/v1")
+    app.include_router(evaluations.router, prefix="/api/v1")
 
     @app.get("/api/v1/health")
     async def health():
