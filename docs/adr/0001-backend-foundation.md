@@ -24,8 +24,10 @@ auditable history, and evaluation records that a vector DB cannot model.
 
 ## Consequences
 - A partially failed ingestion can be reconciled: orphaned Qdrant points are
-  detectable via the `chunks` table (addresses the consistency risk in spec §5).
+  detectable via the `chunks` table (the main consistency risk of a two-store design).
 - CI verifies schema validity offline (no Postgres needed) — see
   `tests/unit/test_models.py`.
-- `alembic revision --autogenerate` must be run once against Postgres to emit
-  the first migration (metadata is already wired in `app/migrations/env.py`).
+- The initial migration (`app/migrations/versions/d7ed5063facd_initial_schema.py`)
+  was generated against PostgreSQL 16 and verified with an upgrade → downgrade →
+  upgrade round trip and `alembic check` (no drift from the models). Its downgrade
+  also drops the Postgres enum types, which autogenerate omits.

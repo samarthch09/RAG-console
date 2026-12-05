@@ -33,6 +33,6 @@ rerank, citation validation (unknown + ungrounded dropped), full pipeline
 `/chat` + `/chat/stream` HTTP/SSE wiring. 37 tests total green.
 
 ## Follow-ups
-Live hybrid currently wires dense + lexical rerank; sparse-at-scale needs a
-persisted BM25 index or per-workspace chunk load, and a cross-encoder reranker
-is a drop-in. Transactional ingestion lifecycle is tracked separately.
+Live hybrid currently wires dense + rerank; sparse-at-scale needs a persisted
+BM25 index or per-workspace chunk load. Reranking was later measured and changed
+(Jaccard replaced, cross-encoder added): see ADR-0004. Transactional ingestion lifecycle is tracked separately.

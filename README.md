@@ -1,184 +1,261 @@
-# Index — RAG Console
+# Index — Knowledge Intelligence Platform
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg?style=flat-square)](LICENSE)
 [![Python](https://img.shields.io/badge/Python-3.11-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-async-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat-square&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![Qdrant](https://img.shields.io/badge/Qdrant-vector--search-DC244C?style=flat-square)](https://qdrant.tech/)
 
-> Upload a PDF. Ask it questions. Get answers grounded in cited passages, not guesses.
+> Ask questions of your organisation's documents and get answers grounded in cited
+> passages, with retrieval quality that is measured rather than assumed.
 
-**Index** is a full-stack retrieval-augmented generation (RAG) service: a durable, event-driven ingestion pipeline, a REST API with a consistent response contract, and a dependency-free web console for uploading documents and querying them in real time.
-
-This started from a minimal reference implementation and was rebuilt end-to-end: a new REST API layer, a fully custom frontend (no framework, no build step), input validation and structured error handling, health/observability endpoints, containerization, and a test suite.
+**Index** is a multi-tenant retrieval-augmented generation (RAG) platform: JWT auth
+with organisation/workspace isolation, a modular hybrid-retrieval engine (BM25 + dense
++ Reciprocal Rank Fusion, with optional cross-encoder reranking), grounded answers
+with validated citations and SSE streaming, and an evaluation framework that scores
+every retrieval configuration against a hand-labelled benchmark.
 
 ---
 
 ## Table of Contents
 
-- [Why this exists](#why-this-exists)
+- [What is in this repository](#what-is-in-this-repository)
+- [Results](#results)
 - [Architecture](#architecture)
-- [Features](#features)
 - [Quick Start](#quick-start)
 - [Configuration](#configuration)
 - [API Reference](#api-reference)
+- [Evaluation](#evaluation)
 - [Project Structure](#project-structure)
 - [Testing](#testing)
 - [Design Decisions](#design-decisions)
-- [Production Considerations](#production-considerations)
-- [Roadmap](#roadmap)
+- [Known Limitations](#known-limitations)
 - [License](#license)
 
 ---
 
-## Why this exists
+## What is in this repository
 
-Most RAG demos stop at "upload a file, print an answer in a notebook." This project treats it as a small production system instead:
+Two applications share one codebase:
 
-- Ingestion is a **durable background job** (via Inngest), not a blocking HTTP request — so a slow embedding call or a rate limit doesn't take down the API.
-- The **REST layer has one response contract** (`{"data": ...}` / `{"error": {code, message}}`) so the frontend never has to special-case endpoints.
-- The **frontend is a single dependency-free HTML file** that talks only to documented REST endpoints — anyone could swap it for React/Vue without touching the backend.
-- Every write path validates input (file type, file size, question length, `top_k` bounds) and fails with a specific, actionable error.
+| | **Platform API** (`app/`) | **Console** (`main.py`) |
+|---|---|---|
+| Purpose | Multi-tenant RAG platform | Single-user PDF upload and Q&A with a web UI |
+| Port | `8001` | `8000` |
+| State | PostgreSQL (20 tables, Alembic) + Qdrant | Qdrant |
+| Auth | JWT access/refresh, rotation, revocation, RBAC | none |
+| Retrieval | Hybrid BM25 + dense + RRF, reranking, citation validation | Dense cosine |
+| Work queue | synchronous (evaluation runs) | Inngest durable steps |
+
+The console is the original project and still works as-is. The platform API is the
+rebuild; endpoints move into it incrementally.
+
+---
+
+## Results
+
+Measured offline on the shipped benchmark: 36 hand-labelled questions (keyword,
+paraphrase and multi-hop) over a fictional company handbook. Reproduce with
+`python -m app.evaluation.cli benchmarks/halcyon-handbook`.
+
+| retrieval configuration | recall@1 | recall@5 | MRR |
+|---|---:|---:|---:|
+| sparse (BM25) | 0.681 | 0.903 | 0.812 |
+| dense (offline hashed n-gram baseline) | 0.653 | 0.875 | 0.801 |
+| hybrid (RRF) | 0.681 | 0.931 | 0.831 |
+| hybrid + lexical rerank | 0.708 | 0.931 | 0.850 |
+| **hybrid + cross-encoder rerank** (pool of 10) | **0.833** | **0.958** | **0.919** |
+
+- Hybrid fusion beats either retriever alone.
+- The cross-encoder gives the largest gain, mostly on paraphrased questions, for
+  about 40 ms per query on CPU.
+- Measuring caught two bugs before they shipped: a Jaccard reranker that *lowered*
+  recall@5 to 0.806, and a cross-encoder silently returning NaN scores that looked
+  like "no improvement". Both are written up in
+  [ADR-0004](docs/adr/0004-evaluation-framework.md).
+
+36 questions is a small benchmark (one question moves recall@5 by about 0.03): use it
+to compare configurations and catch regressions, not as a claim about other corpora.
 
 ---
 
 ## Architecture
 
 ```
-┌─────────────┐      REST (/api/*)      ┌──────────────────┐
-│  Web Console │ ───────────────────────▶│     FastAPI       │
-│ (static SPA) │◀─────────────────────── │   (main.py)        │
-└─────────────┘        JSON              └─────────┬─────────┘
-                                                     │ sends event
-                                                     ▼
-                                          ┌──────────────────┐
-                                          │  Inngest Worker    │
-                                          │ (durable steps,     │
-                                          │  retries, rate       │
-                                          │  limits, throttling) │
-                                          └─────────┬────────┘
-                                    ┌────────────────┼────────────────┐
-                                    ▼                ▼                ▼
-                          ┌─────────────┐  ┌──────────────┐  ┌───────────────┐
-                          │  PDF Parser  │  │  OpenAI       │  │   Qdrant        │
-                          │ + Chunker    │  │  Embeddings   │  │  Vector Store   │
-                          │ (LlamaIndex) │  │  + gpt-4o-mini│  │  (cosine sim)   │
-                          └─────────────┘  └──────────────┘  └───────────────┘
+                         ┌────────────────────────────────────────────┐
+  client ── JWT ───────▶ │  FastAPI platform API  (app/main.py)        │
+                         │                                            │
+                         │  auth ─ orgs/workspaces ─ chat ─ evaluation │
+                         │    │          │             │        │      │
+                         │    ▼          ▼             ▼        ▼      │
+                         │  RBAC + tenant isolation   RAG pipeline     │
+                         └────────┬──────────────────────┬────────────┘
+                                  │                      │
+                     ┌────────────▼─────┐   ┌────────────▼──────────────────────┐
+                     │  PostgreSQL       │   │  retrieve ─▶ rerank ─▶ generate    │
+                     │  users, orgs,     │   │   BM25 ┐                ▲          │
+                     │  workspaces,      │   │        ├ RRF ─▶ lexical │ OpenAI   │
+                     │  documents,       │   │  dense ┘   or cross-enc │ + cited  │
+                     │  chunks, eval     │   │ (Qdrant)                │ answers  │
+                     │  datasets/runs    │   └─────────────────────────┴──────────┘
+                     └───────────────────┘
 ```
 
-**Request flow:**
-1. Browser uploads a PDF (or asks a question) via `/api/ingest` or `/api/query`.
-2. FastAPI sends an event to Inngest and **polls the run status** server-side — the browser only ever talks to FastAPI.
-3. Inngest executes the pipeline as discrete, retryable steps: parse & chunk → embed → upsert (ingestion), or embed query → vector search → LLM synthesis (query).
-4. The result is returned through the same REST envelope the frontend already understands.
-
----
-
-## Features
-
-**Backend**
-- Async FastAPI service with a typed, validated REST API (`pydantic` request models)
-- Durable ingestion/query pipeline via Inngest: automatic retries, per-source rate limiting, throttling
-- Structured error handling with machine-readable error codes (`invalid_file_type`, `file_too_large`, `run_failed`, `timeout`, …)
-- `/api/health` and `/api/stats` endpoints for uptime checks and index observability
-- File-size limits and content-type validation on upload
-- CORS configured for standalone frontend deployment
-
-**Frontend**
-- Single static HTML file, zero build step, zero framework dependency
-- Drag-and-drop PDF upload with a **live animated pipeline visualizer** (upload → chunk → embed → index)
-- Chat-style query interface with per-answer **cited source chips**
-- Real-time backend health indicator and index dashboard (chunk count, document count, vector dimension)
-- Toast notifications, keyboard shortcuts (Enter to send), responsive layout down to mobile
-
-**Engineering**
-- `pytest` suite covering API contracts and vector-store helpers, with external services mocked
-- Dockerfile + `docker-compose.yml` wiring Qdrant, the Inngest dev server, and the API together
-- `.env.example` documenting every configuration key
+- **PostgreSQL** is the source of truth for application state; **Qdrant** holds only
+  vectors, and each `chunks.vector_id` links a row to its point so a half-finished
+  ingestion can be reconciled ([ADR-0001](docs/adr/0001-backend-foundation.md)).
+- **Tenant isolation** is enforced in request dependencies: a caller who is not a
+  member of an organisation gets `404` (not `403`), so other tenants' existence is not
+  revealed ([ADR-0002](docs/adr/0002-auth-rbac.md)).
+- **The RAG pipeline** is built from dependency-injected stages, each testable offline
+  ([ADR-0003](docs/adr/0003-rag-engine.md)). Every citation the model returns is
+  checked against the chunks actually retrieved; unknown or ungrounded ones are dropped.
 
 ---
 
 ## Quick Start
 
-### Option A — Docker (recommended)
+### Docker
 
 ```bash
-cp .env.example .env        # fill in OPENAI_API_KEY
+cp .env.example .env          # set OPENAI_API_KEY
 docker compose up --build
 ```
 
-Open **http://localhost:8000** — the console is served directly from the API.
+- Platform API: http://localhost:8001/docs (migrations run on start-up)
+- Console: http://localhost:8000
 
-### Option B — Local
+### Local
 
 ```bash
-python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env        # fill in OPENAI_API_KEY
+python3.11 -m venv .venv && source .venv/bin/activate
+pip install -r requirements/dev.txt
+cp .env.example .env          # set OPENAI_API_KEY and DATABASE_URL / SYNC_DATABASE_URL
 
-# Terminal 1 — vector store
-docker run -p 6333:6333 qdrant/qdrant
-
-# Terminal 2 — Inngest dev server
-npx inngest-cli@latest dev -u http://127.0.0.1:8000/api/inngest
-
-# Terminal 3 — API + frontend
-uvicorn main:app --reload
+docker run -p 6333:6333 qdrant/qdrant           # vector store
+alembic upgrade head                            # create the schema in Postgres
+uvicorn app.main:app --port 8001 --reload       # platform API
 ```
 
-Open **http://localhost:8000**.
+The console additionally needs the Inngest dev server:
+
+```bash
+npx inngest-cli@latest dev -u http://127.0.0.1:8000/api/inngest
+uvicorn main:app --port 8000 --reload
+```
 
 ---
 
 ## Configuration
 
-All configuration lives in environment variables (see `.env.example`):
+All configuration is read from environment variables; [.env.example](.env.example) lists them.
 
-| Variable | Purpose | Default |
-|---|---|---|
-| `OPENAI_API_KEY` | Embeddings + chat completion | — (required) |
-| `QDRANT_URL` | Vector store endpoint | `http://localhost:6333` |
-| `QDRANT_API_KEY` | Vector store auth (optional) | — |
-| `INNGEST_API_BASE` | Inngest dev server REST API | `http://127.0.0.1:8288/v1` |
-| `MAX_UPLOAD_MB` | Upload size limit | `25` |
-| `EMBED_DIM` | Embedding vector dimension | `3072` |
-| `CORS_ORIGINS` | Allowed origins, comma-separated | `*` |
+| Variable | Used by | Purpose | Default |
+|---|---|---|---|
+| `OPENAI_API_KEY` | both | Embeddings and answer generation | required |
+| `QDRANT_URL` / `QDRANT_API_KEY` | both | Vector store | `http://localhost:6333` |
+| `ENVIRONMENT` | platform | `development`, `test` or a deployed name | `development` |
+| `JWT_SECRET` | platform | Token signing key; must be ≥ 32 bytes outside development (start-up fails otherwise) | dev-only value |
+| `DATABASE_URL` | platform | Async SQLAlchemy URL (`postgresql+asyncpg://…`) | local Postgres |
+| `SYNC_DATABASE_URL` | platform | Sync URL used by Alembic (`postgresql+psycopg://…`) | local Postgres |
+| `RERANKER` | platform | `none`, `lexical` or `cross-encoder` | `lexical` |
+| `RERANK_CANDIDATE_K` | platform | How many retrieved chunks the reranker scores | `10` |
+| `CORS_ORIGINS` | platform | Comma-separated allowed origins | `*` |
+| `MAX_UPLOAD_MB` | console | Upload size limit | `25` |
+| `INNGEST_SIGNING_KEY` / `INNGEST_EVENT_KEY` | console | Set only in production (Inngest Cloud) | unset |
+
+The cross-encoder needs `pip install -r requirements/rerank.txt` (pulls in PyTorch);
+the model loads at start-up so no request pays the download cost.
 
 ---
 
 ## API Reference
 
-All responses use the envelope `{"data": ...}` on success or `{"error": {"code": ..., "message": ...}}` on failure.
+Every response uses one envelope: `{"data": ...}` on success,
+`{"error": {"code", "message", "details"?}}` on failure. Interactive docs are served at
+`/docs`.
+
+### Platform API (`/api/v1`)
+
+| Method | Path | Access |
+|---|---|---|
+| `POST` | `/auth/register` | public; creates the user, an organisation and an owner membership |
+| `POST` | `/auth/login` | public |
+| `POST` | `/auth/refresh` | refresh token; issues a new pair and revokes the old refresh token |
+| `POST` | `/auth/logout` | revokes the refresh token |
+| `GET` | `/auth/me` | signed in |
+| `GET` | `/organizations` | signed in; only the caller's organisations |
+| `GET` / `POST` | `/organizations/{org}/workspaces` | member / editor |
+| `POST` | `/chat` | signed in; grounded answer with citations and retrieval metadata |
+| `POST` | `/chat/stream` | signed in; SSE events `sources`, `token`…, `done` |
+| `GET` / `POST` | `/organizations/{org}/workspaces/{ws}/evaluations/datasets` | member / editor |
+| `GET` / `POST` | `…/datasets/{dataset}/runs` | member / editor; a run scores retrieval (and answers if `generate`) |
+| `GET` | `…/datasets/{dataset}/runs/{run}` | member; summary plus one result per question |
+| `GET` | `/health` | public |
+
+```bash
+curl -s -X POST localhost:8001/api/v1/auth/register -H 'Content-Type: application/json' \
+  -d '{"email":"ada@example.com","password":"a-long-password","full_name":"Ada","organization_name":"Acme"}'
+
+curl -s -X POST localhost:8001/api/v1/chat -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"question":"How fast must a SEV1 be escalated?","top_k":5}'
+```
+
+### Console API (`/api`)
 
 | Method | Path | Description |
 |---|---|---|
-| `GET` | `/api/health` | Backend + Qdrant connectivity status |
-| `GET` | `/api/stats` | Chunk count, indexed document list, vector dimension |
-| `POST` | `/api/ingest` | Multipart PDF upload → chunk, embed, index (blocks until complete) |
-| `POST` | `/api/query` | `{"question": str, "top_k": int}` → grounded answer + cited sources |
+| `GET` | `/api/health` | Backend and Qdrant status |
+| `GET` | `/api/stats` | Chunk count, indexed documents, vector dimension |
+| `POST` | `/api/ingest` | Multipart PDF upload; chunk, embed and index |
+| `POST` | `/api/query` | `{"question", "top_k"}` → answer with cited sources |
+
+---
+
+## Evaluation
+
+[`app/evaluation/`](app/evaluation) scores any pipeline configuration on a labelled
+dataset:
+
+- **Retrieval:** Recall@k, Precision@k, Hit@k, MRR, nDCG@k.
+- **Answers:** token F1 against a reference answer, citation precision and recall
+  against the labelled chunks, and a lexical faithfulness proxy (share of answer
+  sentences supported by the cited evidence).
+- **Breakdowns** by question type, plus latency p50/p95. A metric that only exists for
+  some questions (e.g. F1 needs a reference answer) reports its own count.
+
+Through the API, datasets and runs are stored per workspace with one row per question,
+so a bad score can be traced to the exact questions and retrieved chunks. Runs only
+retrieve chunks tagged with their own workspace.
 
 ```bash
-curl -X POST http://localhost:8000/api/ingest -F "file=@handbook.pdf"
-
-curl -X POST http://localhost:8000/api/query \
-  -H "Content-Type: application/json" \
-  -d '{"question": "What is the escalation process for a P1 incident?", "top_k": 5}'
+python -m app.evaluation.cli benchmarks/halcyon-handbook                       # offline, no keys
+python -m app.evaluation.cli benchmarks/halcyon-handbook --reranker cross-encoder
+python -m app.evaluation.cli benchmarks/halcyon-handbook --embedder openai      # real embeddings
 ```
+
+Full output: [docs/eval/results.md](docs/eval/results.md) and
+[docs/eval/results-cross-encoder.md](docs/eval/results-cross-encoder.md).
 
 ---
 
 ## Project Structure
 
 ```
-.
-├── main.py            # FastAPI app: REST endpoints + Inngest pipeline definitions
-├── data_loader.py      # PDF parsing, chunking, embedding
-├── vector_db.py         # Qdrant client wrapper (upsert, search, stats, health)
-├── custom_types.py       # Pydantic models shared across the pipeline
-├── frontend/index.html    # Static single-page console (no build step)
-├── tests/                  # pytest suite, external services mocked
-├── docker-compose.yml       # Qdrant + Inngest + API, wired together
-├── Dockerfile
-└── .env.example
+app/
+├── api/v1/            routes (auth, organizations, chat, evaluations), dependencies, providers
+├── core/              config, security (hashing, JWT), logging, errors, response envelope
+├── db/  models/       async SQLAlchemy session, 20-table data model
+├── migrations/        Alembic (initial schema verified on PostgreSQL 16)
+├── rag/               chunking, retrieval (BM25, RRF, hybrid), reranking, generation, pipeline
+├── evaluation/        metrics, runner, offline baselines, benchmark CLI
+├── integrations/      OpenAI, Qdrant and cross-encoder adapters (lazy imports)
+└── services/ repositories/
+benchmarks/halcyon-handbook/   labelled benchmark (corpus + questions)
+docs/adr/                      architecture decision records
+docs/eval/                     benchmark results
+main.py  data_loader.py  vector_db.py  frontend/   the original console
+tests/                         unit + integration (SQLite, in-memory Qdrant), console tests
 ```
 
 ---
@@ -190,60 +267,47 @@ pip install -r requirements/dev.txt
 python -m pytest -q
 ```
 
-Tests mock `QdrantClient` and the embedding calls so the suite runs without any live credentials or network access — useful in CI.
+The suite runs with no network and no API keys: an in-memory SQLite database for the
+API, qdrant-client's in-memory engine for the vector-store adapters, and offline
+baselines for retrieval. It includes a regression floor on the benchmark (hybrid must
+reach recall@5 ≥ 0.90 and reranking must not do worse than plain hybrid).
 
----
-
-## Evaluation
-
-Retrieval and answer quality are measured, not assumed. `app/evaluation/` scores any
-pipeline configuration on a labelled dataset with Recall@k, Precision@k, Hit@k, MRR,
-nDCG@k, answer token-F1, citation precision/recall and a lexical faithfulness proxy,
-broken down by question type. Runs are stored per workspace in Postgres with one row
-per question, so failures can be inspected (`/api/v1/organizations/{org}/workspaces/{ws}/evaluations/...`).
-
-Run the shipped benchmark offline (no API keys) — 36 hand-labelled questions over a
-fictional company handbook ([benchmarks/halcyon-handbook](benchmarks/halcyon-handbook)):
+One test runs the real cross-encoder model and is opt-in, because it downloads it:
 
 ```bash
-python -m app.evaluation.cli benchmarks/halcyon-handbook --out docs/eval
+INDEX_RUN_MODEL_TESTS=1 python -m pytest -q tests/unit/rag/test_reranking.py
 ```
-
-| config | recall@1 | recall@5 | MRR | nDCG@5 |
-|---|---:|---:|---:|---:|
-| sparse (BM25) | 0.681 | 0.903 | 0.812 | 0.825 |
-| dense (hashed n-gram baseline) | 0.653 | 0.875 | 0.801 | 0.798 |
-| **hybrid (RRF)** | **0.681** | **0.931** | **0.831** | **0.843** |
-| hybrid + lexical rerank | 0.708 | 0.931 | 0.850 | 0.861 |
-| **hybrid + cross-encoder rerank (pool 10)** | **0.833** | **0.958** | **0.919** | – |
-
-Hybrid fusion beats either retriever alone, and a cross-encoder reranker adds the
-largest gain, mostly on paraphrased questions, for about 40 ms per query on CPU. The
-benchmark also caught two bugs that would otherwise have shipped: a Jaccard reranker
-that lowered recall@5 to 0.806, and a cross-encoder silently returning NaN scores
-(which looked like "no improvement"). Both are written up in
-[ADR-0004](docs/adr/0004-evaluation-framework.md).
-
-To use the cross-encoder: `pip install -r requirements/rerank.txt`, then set
-`RERANKER=cross-encoder` (API) or pass `--reranker cross-encoder` (CLI). Pass
-`--embedder openai` to measure real embeddings instead of the offline baseline.
 
 ---
 
 ## Design Decisions
 
-- **Why poll instead of push?** The frontend never talks to Inngest directly, which keeps the browser's attack surface to a single trusted origin (the FastAPI app) and lets the backend own retry/timeout semantics in one place.
-- **Why a static frontend instead of a framework?** For a project this size, a build pipeline adds complexity without adding capability. The console is one file, has zero dependencies, and can be swapped for a React app later without changing a single backend contract.
-- **Why a consistent error envelope?** So the frontend's error handling is one function (`api()`) instead of a special case per endpoint — the same pattern scales to a much larger API surface.
+Each major decision is recorded with its context, the alternatives and how it was verified:
+
+| ADR | Decision |
+|---|---|
+| [0001](docs/adr/0001-backend-foundation.md) | Modular `app/` package; PostgreSQL for state, Qdrant for vectors only |
+| [0002](docs/adr/0002-auth-rbac.md) | JWT access/refresh with rotation and revocation; RBAC; 404 for other tenants |
+| [0003](docs/adr/0003-rag-engine.md) | Composable RAG engine: hybrid retrieval, reranking, validated citations, SSE |
+| [0004](docs/adr/0004-evaluation-framework.md) | Evaluation framework, benchmark, and the reranker findings |
 
 ---
 
-## Production Considerations
+## Known Limitations
 
-- **Scaling** — run Qdrant as a cluster; run the Inngest worker separately from the API for independent scaling of ingestion vs. query load.
-- **Security** — validate and scan uploads, enforce size limits (already implemented), and move secrets to a manager (AWS Secrets Manager, Vault) instead of `.env` in production.
-- **Observability** — `/api/health` and `/api/stats` are designed to back an uptime check and a metrics dashboard (Prometheus scrape target is a natural next step).
-- **Cost** — batch embedding calls where possible and monitor OpenAI usage; the throttling/rate-limit config on the Inngest function already caps ingestion frequency per source.
+- **Ingestion is not yet on the platform API.** Documents are still indexed through the
+  console, whose chunks carry no `workspace_id`; workspace-scoped evaluation runs
+  therefore return nothing against the live index until ingestion moves over.
+- **`/chat` is not yet scoped to a workspace**: it searches the whole collection.
+- **Live retrieval is dense-only.** BM25 runs in-memory in the benchmark; the live
+  pipeline needs a persisted sparse index first.
+- **Evaluation runs execute inside the request**, which is fine for small datasets;
+  large ones should move to the job queue.
+- **Answer-quality metrics** in the offline benchmark use an extractive baseline;
+  meaningful numbers need the LLM answerer and an API key.
 
+---
 
+## License
 
+[MIT](LICENSE)
