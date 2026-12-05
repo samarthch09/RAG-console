@@ -209,13 +209,5 @@ Tests mock `QdrantClient` and the embedding calls so the suite runs without any 
 - **Observability** — `/api/health` and `/api/stats` are designed to back an uptime check and a metrics dashboard (Prometheus scrape target is a natural next step).
 - **Cost** — batch embedding calls where possible and monitor OpenAI usage; the throttling/rate-limit config on the Inngest function already caps ingestion frequency per source.
 
-## Roadmap
-
-- [ ] Streaming answers (token-by-token) over SSE
-- [ ] Multi-file batch ingestion with a progress queue
-- [ ] Per-document deletion from the index
-- [ ] Prometheus metrics endpoint
-
----
 
 
