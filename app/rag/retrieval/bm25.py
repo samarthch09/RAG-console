@@ -2,16 +2,12 @@
 from __future__ import annotations
 
 import math
-import re
 from collections import Counter
 
+from app.rag.text import tokenize
 from app.rag.types import RetrievedChunk
 
-_TOKEN_RE = re.compile(r"[a-z0-9]+")
-
-
-def tokenize(text: str) -> list[str]:
-    return _TOKEN_RE.findall(text.lower())
+__all__ = ["BM25", "tokenize"]
 
 
 class BM25:

@@ -16,26 +16,11 @@ evidence); a model-based judge can replace it behind `FaithfulnessJudge`.
 from __future__ import annotations
 
 import math
-import re
 from collections import Counter
 from typing import Protocol, Sequence
 
-_TOKEN_RE = re.compile(r"[a-z0-9]+")
-_SENTENCE_RE = re.compile(r"(?<=[.!?])\s+")
-STOPWORDS = frozenset(
-    "a an and are as at be been but by can do does for from has have how i if in is it its "
-    "of on or should so than that the their them then there these they this to was we were "
-    "what when where which who why will with within you your our must may any all not no".split()
-)
-
-
-def _tokens(text: str) -> list[str]:
-    return _TOKEN_RE.findall(text.lower())
-
-
-def _content_tokens(text: str) -> list[str]:
-    return [t for t in _tokens(text) if t not in STOPWORDS]
-
+from app.rag.text import SENTENCE_RE as _SENTENCE_RE
+from app.rag.text import STOPWORDS, content_tokens as _content_tokens, tokenize as _tokens
 
 # ---------------------------------------------------------------- retrieval
 

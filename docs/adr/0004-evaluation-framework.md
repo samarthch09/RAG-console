@@ -38,7 +38,8 @@ no way to tell whether a change helps. Without measurement, "hybrid is better" o
 | sparse (BM25) | 0.681 | 0.903 | 0.812 | 0.825 |
 | dense | 0.653 | 0.875 | 0.801 | 0.798 |
 | hybrid (RRF) | 0.681 | 0.931 | 0.831 | 0.843 |
-| hybrid + lexical rerank | 0.583 | 0.806 | 0.698 | 0.718 |
+| hybrid + lexical rerank (Jaccard, M3) | 0.583 | 0.806 | 0.698 | 0.718 |
+| hybrid + lexical rerank (coverage blend, fixed) | 0.708 | 0.931 | 0.850 | 0.861 |
 
 Full output, including per-type recall and answer metrics: [docs/eval/results.md](../eval/results.md).
 
@@ -51,9 +52,38 @@ in the per-question results:
    longer chunks that actually answer the question (q28 promoted the pagination
    chunk `api-03` over the canary-rollback chunk `dep-02`).
 
-Consequence: evaluation runs default to `rerank=False`. The live `/chat` pipeline
-still constructs the reranker; replacing it with a cross-encoder (or blending its
-score with the fusion score) and re-running this benchmark is the follow-up.
+### Fix
+The reranker now scores `0.7 * retrieval_prior + 0.3 * query_coverage`, where
+`query_coverage` is the share of the query's content words (stopwords removed)
+present in the chunk, and `retrieval_prior` is the incoming fusion score min-max
+normalised over the candidates. Coverage does not penalise long chunks, and the
+prior keeps the order the retrievers agreed on.
+
+Variants measured before choosing (same benchmark, hybrid retrieval):
+
+| reranker | recall@1 | recall@5 | MRR | paraphrase recall@5 |
+|---|---:|---:|---:|---:|
+| none | 0.681 | 0.931 | 0.831 | 0.875 |
+| Jaccard (old) | 0.583 | 0.806 | 0.698 | 0.625 |
+| coverage only | 0.708 | 0.931 | 0.847 | 0.875 |
+| blend, coverage weight 0.2 / 0.3 / 0.5 | 0.708 | 0.931 | 0.850 | 0.875 |
+| blend, coverage weight 0.7 | 0.708 | 0.931 | 0.847 | 0.875 |
+
+Most of the improvement comes from replacing Jaccard with coverage; the blend
+adds a little MRR. Results are flat across weights 0.2–0.5, so 0.3 was picked
+without tuning to this dataset. The gain over no reranking is one question at
+rank 1 (1/36 ≈ 0.028), which is within noise for a benchmark this size: the
+honest claim is "no longer harmful, possibly slightly helpful".
+
+Guards: a unit test built from the real q28 case fails on the old Jaccard
+reranker and passes on the new one, and the benchmark test requires reranked
+recall@5 and MRR to be at least those of plain hybrid.
+
+A `CrossEncoderReranker` (`app/integrations/crossencoder`, sentence-transformers,
+lazy import) is available behind the same interface and via
+`--reranker cross-encoder`. Its ordering logic is unit-tested with a fake model; it
+has **not** been benchmarked yet because that needs the optional dependency and a
+model download.
 
 ## Limitations
 - 36 questions is small: one question moves recall@5 by about 0.03. The numbers are a
@@ -68,7 +98,7 @@ score with the fusion score) and re-running this benchmark is the follow-up.
   the configured pipeline indexes.
 
 ## Verification
-`python -m pytest -q`: 62 tests. Added for M4: hand-computed metric values (nDCG,
+`python -m pytest -q`: 69 tests (62 at the M4 commit, 7 added with the reranker fix). Added for M4: hand-computed metric values (nDCG,
 MRR, F1, support), runner and config validation, dataset label validation, a
 regression floor on the shipped benchmark (hybrid recall@5 >= 0.90 and >= each
 single retriever), and API tests for the full create → run → drill-down flow,

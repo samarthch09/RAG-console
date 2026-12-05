@@ -214,12 +214,14 @@ python -m app.evaluation.cli benchmarks/halcyon-handbook --out docs/eval
 | sparse (BM25) | 0.681 | 0.903 | 0.812 | 0.825 |
 | dense (hashed n-gram baseline) | 0.653 | 0.875 | 0.801 | 0.798 |
 | **hybrid (RRF)** | **0.681** | **0.931** | **0.831** | **0.843** |
-| hybrid + lexical rerank | 0.583 | 0.806 | 0.698 | 0.718 |
+| hybrid + lexical rerank | 0.708 | 0.931 | 0.850 | 0.861 |
 
-Hybrid fusion beats either retriever alone. The current lexical reranker makes results
-*worse*, which is why it is now off by default in evaluation runs; see
-[ADR-0004](docs/adr/0004-evaluation-framework.md) for the analysis. Pass `--embedder openai`
-to measure real embeddings instead of the offline baseline.
+Hybrid fusion beats either retriever alone. The benchmark also caught a bug: the first
+lexical reranker (Jaccard) dropped recall@5 to 0.806. Rescoring by query coverage blended
+with the fusion score removed the regression; see
+[ADR-0004](docs/adr/0004-evaluation-framework.md) for the analysis and the variants measured.
+Pass `--embedder openai` to measure real embeddings, or `--reranker cross-encoder` to try a
+cross-encoder (needs `sentence-transformers`).
 
 ---
 

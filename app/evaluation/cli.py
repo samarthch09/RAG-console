@@ -26,26 +26,35 @@ DEFAULT_MATRIX = [
 ]
 
 
-def build_offline_pipeline(corpus, embedder: str = "hashed-ngram") -> RagPipeline:
+def make_reranker(name: str):
+    if name == "lexical":
+        return LexicalReranker()
+    if name == "cross-encoder":
+        from app.integrations.crossencoder.reranker import CrossEncoderReranker  # optional dependency
+        return CrossEncoderReranker()
+    raise ValueError(f"unknown reranker {name!r}")
+
+
+def build_offline_pipeline(corpus, embedder: str = "hashed-ngram", reranker: str = "lexical") -> RagPipeline:
     dense = VectorRetriever(corpus, EMBEDDERS[embedder])
     return RagPipeline(retriever=HybridRetriever(dense=dense, sparse=BM25(corpus)),
-                       generator=ExtractiveAnswerer(), reranker=LexicalReranker())
+                       generator=ExtractiveAnswerer(), reranker=make_reranker(reranker))
 
 
 def run_benchmark(bench_dir: Path, embedder: str = "hashed-ngram",
-                  matrix: list[EvalConfig] | None = None) -> list[EvalReport]:
+                  matrix: list[EvalConfig] | None = None, reranker: str = "lexical") -> list[EvalReport]:
     corpus = load_corpus(bench_dir / "corpus.jsonl")
     cases = load_cases(bench_dir / "questions.jsonl")
     errors = validate(corpus, cases)
     if errors:
         raise ValueError("invalid benchmark: " + "; ".join(errors))
-    pipeline = build_offline_pipeline(corpus, embedder)
+    pipeline = build_offline_pipeline(corpus, embedder, reranker)
     return [run_eval(pipeline, cases, cfg) for cfg in (matrix or DEFAULT_MATRIX)]
 
 
-def render_report(reports: list[EvalReport], bench: str, embedder: str) -> str:
+def render_report(reports: list[EvalReport], bench: str, embedder: str, reranker: str = "lexical") -> str:
     n = reports[0].summary["n"] if reports else 0
-    parts = [f"## Benchmark: `{bench}` ({n} questions, dense embedder: `{embedder}`)", "",
+    parts = [f"## Benchmark: `{bench}` ({n} questions, dense embedder: `{embedder}`, reranker: `{reranker}`)", "",
              render_markdown(reports), "", "### Recall@5 by question type", ""]
     types = sorted({t for r in reports for t in r.by_type})
     parts.append("| config | " + " | ".join(types) + " |")
@@ -64,11 +73,13 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("benchmark", type=Path, help="directory containing corpus.jsonl and questions.jsonl")
     p.add_argument("--embedder", choices=sorted(EMBEDDERS), default="hashed-ngram")
+    p.add_argument("--reranker", choices=["lexical", "cross-encoder"], default="lexical",
+                   help="cross-encoder needs `pip install sentence-transformers` and downloads a model")
     p.add_argument("--out", type=Path, help="write results.md and results.json here")
     args = p.parse_args(argv)
 
-    reports = run_benchmark(args.benchmark, args.embedder)
-    md = render_report(reports, args.benchmark.name, args.embedder)
+    reports = run_benchmark(args.benchmark, args.embedder, reranker=args.reranker)
+    md = render_report(reports, args.benchmark.name, args.embedder, args.reranker)
     print(md)
     if args.out:
         args.out.mkdir(parents=True, exist_ok=True)

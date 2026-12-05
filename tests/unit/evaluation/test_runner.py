@@ -99,6 +99,9 @@ def test_benchmark_regression_floor():
     # fusion should be at least as good as either retriever alone
     assert hybrid["recall@5"] >= reports["sparse (BM25)"].summary["recall@5"]
     assert hybrid["recall@5"] >= reports["dense"].summary["recall@5"]
+    # reranking must not lose relevant chunks from the top 5 (it did before ADR-0004's fix)
+    reranked = reports["hybrid + rerank"].summary
+    assert reranked["recall@5"] >= hybrid["recall@5"] and reranked["mrr"] >= hybrid["mrr"]
     assert "Answer quality" in render_report(list(reports.values()), "b", "hashed-ngram")
 
 

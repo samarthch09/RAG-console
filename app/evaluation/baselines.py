@@ -14,7 +14,8 @@ import math
 import zlib
 from typing import Callable, Sequence
 
-from app.evaluation.metrics import _SENTENCE_RE, _content_tokens, _tokens
+from app.rag.text import SENTENCE_RE as _SENTENCE_RE
+from app.rag.text import content_tokens as _content_tokens, tokenize as _tokens
 from app.rag.types import RetrievedChunk
 
 EmbedFn = Callable[[Sequence[str]], list[list[float]]]
