@@ -1,0 +1,21 @@
+# Backend core (app platform). Pinned to the versions verified in the VM.
+fastapi
+uvicorn[standard]
+pydantic>=2
+pydantic-settings>=2
+SQLAlchemy>=2
+alembic>=1.13
+psycopg[binary]>=3        # sync driver (Alembic / scripts)
+asyncpg>=0.29             # async driver (FastAPI request path)
+PyJWT>=2
+passlib[bcrypt]
+python-multipart
+httpx
+redis>=5
+# RAG / AI
+inngest
+llama-index-core
+llama-index-readers-file
+qdrant-client
+openai
+email-validator
