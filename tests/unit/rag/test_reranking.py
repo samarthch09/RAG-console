@@ -77,3 +77,49 @@ def test_cross_encoder_prior_weight_and_validation():
     assert CrossEncoderReranker(model=fake).rerank("q", [], 3) == []
     with pytest.raises(ValueError):
         CrossEncoderReranker(model=fake, prior_weight=-0.1)
+
+
+def test_cross_encoder_rejects_non_finite_scores():
+    """NaN scores once made the reranker a silent no-op; they must fail loudly."""
+    from app.integrations.crossencoder.reranker import CrossEncoderReranker
+
+    fake = _FakeCrossEncoder({LONG_ANSWER.text: float("nan"), SHORT_DISTRACTOR.text: 1.0})
+    with pytest.raises(ValueError, match="non-finite"):
+        CrossEncoderReranker(model=fake).rerank("q", [LONG_ANSWER, SHORT_DISTRACTOR], 2)
+
+
+def test_realign_parameters_copies_misaligned_tensors():
+    torch = pytest.importorskip("torch")
+    from app.integrations.crossencoder.reranker import realign_parameters
+
+    raw = torch.zeros(1 + 8 * 8, dtype=torch.uint8)
+    misaligned = raw[1:].view(torch.uint8)               # starts 1 byte into the buffer
+    layer = torch.nn.Module()
+    layer.register_buffer("w", misaligned)
+    assert layer.w.data_ptr() % 64 != 0
+    assert realign_parameters(layer) == 1
+    assert layer.w.data_ptr() % 64 == 0
+    assert realign_parameters(layer) == 0                # idempotent
+
+
+def test_factory_builds_each_reranker():
+    from app.rag.reranking.factory import build_reranker
+
+    assert build_reranker("none") is None
+    assert isinstance(build_reranker("lexical", weight=0.5), LexicalReranker)
+    with pytest.raises(ValueError):
+        build_reranker("magic")
+
+
+@pytest.mark.skipif(not __import__("os").environ.get("INDEX_RUN_MODEL_TESTS"),
+                    reason="downloads a model; set INDEX_RUN_MODEL_TESTS=1")
+def test_real_cross_encoder_ranks_paraphrase_answer_first():
+    """Runs the real model. Guards against it silently returning NaN (see realign_parameters)."""
+    pytest.importorskip("sentence_transformers")
+    from app.integrations.crossencoder.reranker import CrossEncoderReranker
+
+    q = "How many weeks off do I get when I have a baby and I'm the main carer?"
+    cands = [RetrievedChunk("api-03", SHORT_DISTRACTOR.text, 0.9, {}),
+             RetrievedChunk("hr-02", "Primary caregivers receive 20 weeks of fully paid parental leave.", 0.1, {})]
+    out = CrossEncoderReranker().rerank(q, cands, top_n=2)
+    assert out[0].id == "hr-02"

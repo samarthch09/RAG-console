@@ -13,7 +13,7 @@ from app.evaluation.baselines import EMBEDDERS, ExtractiveAnswerer, VectorRetrie
 from app.evaluation.dataset import load_cases, load_corpus, validate
 from app.evaluation.runner import EvalConfig, EvalReport, render_markdown, run_eval
 from app.rag.pipeline import RagPipeline
-from app.rag.reranking.lexical import LexicalReranker
+from app.rag.reranking.factory import build_reranker
 from app.rag.retrieval.base import HybridRetriever
 from app.rag.retrieval.bm25 import BM25
 
@@ -26,19 +26,10 @@ DEFAULT_MATRIX = [
 ]
 
 
-def make_reranker(name: str):
-    if name == "lexical":
-        return LexicalReranker()
-    if name == "cross-encoder":
-        from app.integrations.crossencoder.reranker import CrossEncoderReranker  # optional dependency
-        return CrossEncoderReranker()
-    raise ValueError(f"unknown reranker {name!r}")
-
-
 def build_offline_pipeline(corpus, embedder: str = "hashed-ngram", reranker: str = "lexical") -> RagPipeline:
     dense = VectorRetriever(corpus, EMBEDDERS[embedder])
     return RagPipeline(retriever=HybridRetriever(dense=dense, sparse=BM25(corpus)),
-                       generator=ExtractiveAnswerer(), reranker=make_reranker(reranker))
+                       generator=ExtractiveAnswerer(), reranker=build_reranker(reranker))
 
 
 def run_benchmark(bench_dir: Path, embedder: str = "hashed-ngram",
@@ -74,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("benchmark", type=Path, help="directory containing corpus.jsonl and questions.jsonl")
     p.add_argument("--embedder", choices=sorted(EMBEDDERS), default="hashed-ngram")
     p.add_argument("--reranker", choices=["lexical", "cross-encoder"], default="lexical",
-                   help="cross-encoder needs `pip install sentence-transformers` and downloads a model")
+                   help="cross-encoder needs requirements/rerank.txt and downloads a model on first use")
     p.add_argument("--out", type=Path, help="write results.md and results.json here")
     args = p.parse_args(argv)
 

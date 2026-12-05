@@ -79,11 +79,45 @@ Guards: a unit test built from the real q28 case fails on the old Jaccard
 reranker and passes on the new one, and the benchmark test requires reranked
 recall@5 and MRR to be at least those of plain hybrid.
 
-A `CrossEncoderReranker` (`app/integrations/crossencoder`, sentence-transformers,
-lazy import) is available behind the same interface and via
-`--reranker cross-encoder`. Its ordering logic is unit-tested with a fake model; it
-has **not** been benchmarked yet because that needs the optional dependency and a
-model download.
+### Cross-encoder reranking
+`CrossEncoderReranker` (`app/integrations/crossencoder`, `cross-encoder/ms-marco-MiniLM-L-6-v2`
+via sentence-transformers, CPU) sits behind the same interface. Choose it with
+`RERANKER=cross-encoder` for the API or `--reranker cross-encoder` for the CLI;
+it needs `requirements/rerank.txt`.
+
+**It first produced a false result.** The first benchmark run showed numbers
+*identical* to plain hybrid on every question. The model was returning NaN for
+every pair. NaN compares false against everything, so sorting kept the incoming
+order and the reranker became a silent no-op. Cause: the weights are memory-mapped
+from the safetensors file at a misaligned address (`data_ptr() % 64 == 2`), and with
+torch 2.15 on macOS 14 the CPU matmul returns NaN for that buffer; a copied tensor
+computes correctly. (Torch's Apple-GPU backend crashed outright on the same machine,
+so the reranker defaults to `device="cpu"`.) Fixes:
+1. `realign_parameters()` copies misaligned weights into aligned memory after load.
+2. The reranker raises on any non-finite score, so this can never pass silently again.
+3. An opt-in test (`INDEX_RUN_MODEL_TESTS=1`) runs the real model; it fails
+   without fix 1 and passes with it.
+
+Results by candidate pool size (hybrid retrieval, top 5; p50 latency on a laptop CPU):
+
+| reranker | pool | recall@1 | recall@5 | MRR | paraphrase recall@5 | p50 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| none | 10 | 0.681 | 0.931 | 0.831 | 0.875 | 2 |
+| lexical | 10 | 0.708 | 0.931 | 0.850 | 0.875 | 2 |
+| cross-encoder | 5 | 0.778 | 0.903 | 0.875 | 0.812 | 28 |
+| **cross-encoder** | **10** | **0.833** | **0.958** | **0.919** | **0.938** | **41** |
+| cross-encoder | 20 | 0.833 | 1.000 | 0.931 | 1.000 | 75 |
+
+At a pool of 10 the cross-encoder puts five more questions at rank 1 than no
+reranking, well beyond the one-question noise level, and most of the gain is on
+paraphrase questions, which is what a cross-encoder is for. The perfect recall@5 at
+pools of 20+ is partly an artefact of the 26-chunk corpus (the pool is most of the
+corpus), so it should not be quoted as a general result. Full CLI output (pool 40):
+[docs/eval/results-cross-encoder.md](../eval/results-cross-encoder.md).
+
+Decision: the API stays on `lexical` by default so the base image does not need
+torch; `RERANKER=cross-encoder` with `RERANK_CANDIDATE_K=10` is the recommended
+setting where ~40 ms extra latency per query is acceptable.
 
 ## Limitations
 - 36 questions is small: one question moves recall@5 by about 0.03. The numbers are a
@@ -98,7 +132,7 @@ model download.
   the configured pipeline indexes.
 
 ## Verification
-`python -m pytest -q`: 69 tests (62 at the M4 commit, 7 added with the reranker fix). Added for M4: hand-computed metric values (nDCG,
+`python -m pytest -q`: 72 tests plus 1 opt-in real-model test (62 at the M4 commit; the rest came with the reranker fixes). Added for M4: hand-computed metric values (nDCG,
 MRR, F1, support), runner and config validation, dataset label validation, a
 regression floor on the shipped benchmark (hybrid recall@5 >= 0.90 and >= each
 single retriever), and API tests for the full create → run → drill-down flow,

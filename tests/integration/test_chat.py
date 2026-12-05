@@ -4,14 +4,14 @@ from app.rag.generation.schema import AnswerResult, Citation, RetrievalMeta
 
 
 class _FakePipeline:
-    def answer(self, question, top_k=5, mode="hybrid"):
+    def answer(self, question, top_k=5, mode="hybrid", **_):
         return AnswerResult(
             answer="Escalate within 15 minutes.",
             citations=[Citation(chunk_id="c1", document_id="runbook", page_number=3, score=0.9)],
             retrieval=RetrievalMeta(mode=mode, top_k=top_k, candidates=1, reranked=True, latency_ms=2),
         )
 
-    def stream(self, question, top_k=5, mode="hybrid"):
+    def stream(self, question, top_k=5, mode="hybrid", **_):
         yield {"type": "sources", "data": {"sources": [{"chunk_id": "c1"}]}}
         for t in ["Escalate ", "in 15m"]:
             yield {"type": "token", "data": {"text": t}}

@@ -1,0 +1,4 @@
+-r base.txt
+# Optional: cross-encoder reranking (RERANKER=cross-encoder). Pulls in torch;
+# the model (~90 MB) downloads from Hugging Face on first use.
+sentence-transformers>=3

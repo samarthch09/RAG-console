@@ -215,13 +215,18 @@ python -m app.evaluation.cli benchmarks/halcyon-handbook --out docs/eval
 | dense (hashed n-gram baseline) | 0.653 | 0.875 | 0.801 | 0.798 |
 | **hybrid (RRF)** | **0.681** | **0.931** | **0.831** | **0.843** |
 | hybrid + lexical rerank | 0.708 | 0.931 | 0.850 | 0.861 |
+| **hybrid + cross-encoder rerank (pool 10)** | **0.833** | **0.958** | **0.919** | – |
 
-Hybrid fusion beats either retriever alone. The benchmark also caught a bug: the first
-lexical reranker (Jaccard) dropped recall@5 to 0.806. Rescoring by query coverage blended
-with the fusion score removed the regression; see
-[ADR-0004](docs/adr/0004-evaluation-framework.md) for the analysis and the variants measured.
-Pass `--embedder openai` to measure real embeddings, or `--reranker cross-encoder` to try a
-cross-encoder (needs `sentence-transformers`).
+Hybrid fusion beats either retriever alone, and a cross-encoder reranker adds the
+largest gain, mostly on paraphrased questions, for about 40 ms per query on CPU. The
+benchmark also caught two bugs that would otherwise have shipped: a Jaccard reranker
+that lowered recall@5 to 0.806, and a cross-encoder silently returning NaN scores
+(which looked like "no improvement"). Both are written up in
+[ADR-0004](docs/adr/0004-evaluation-framework.md).
+
+To use the cross-encoder: `pip install -r requirements/rerank.txt`, then set
+`RERANKER=cross-encoder` (API) or pass `--reranker cross-encoder` (CLI). Pass
+`--embedder openai` to measure real embeddings instead of the offline baseline.
 
 ---
 

@@ -42,6 +42,9 @@ class Settings(BaseSettings):
     # --- uploads / retrieval ---
     max_upload_mb: int = 25
     default_top_k: int = 5
+    # none | lexical | cross-encoder (cross-encoder needs requirements/rerank.txt)
+    reranker: str = "lexical"
+    rerank_candidate_k: int = 10
     cors_origins: list[str] = ["*"]
 
     @field_validator("cors_origins", mode="before")
