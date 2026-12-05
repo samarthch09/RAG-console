@@ -23,6 +23,8 @@ class EvalConfig:
     candidate_k: int = 40
     rerank: bool = False
     generate: bool = False
+    # metadata filter applied to every retrieval, e.g. {"workspace_id": "..."} for tenant scoping
+    filters: dict | None = None
 
     def __post_init__(self):
         if self.mode not in ("hybrid", "dense", "sparse"):
@@ -47,7 +49,7 @@ def evaluate_case(pipeline: RagPipeline, case: EvalCase, cfg: EvalConfig, ks: Se
                   judge: M.FaithfulnessJudge) -> dict:
     started = time.perf_counter()
     chunks, reranked = pipeline.retrieve(case.question, top_k=cfg.top_k, candidate_k=cfg.candidate_k,
-                                         mode=cfg.mode, rerank=cfg.rerank)
+                                         mode=cfg.mode, filters=cfg.filters, rerank=cfg.rerank)
     retrieved = [c.id for c in chunks]
     row: dict = {"case_id": case.id, "type": case.type, "retrieved_ids": retrieved,
                  **M.retrieval_scores(retrieved, case.relevant_ids, ks)}

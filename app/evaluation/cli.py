@@ -57,6 +57,10 @@ def render_report(reports: list[EvalReport], bench: str, embedder: str, reranker
     if gen:
         parts += ["", "### Answer quality", "",
                   render_markdown(gen, ("answer_f1", "citation_precision", "citation_recall", "faithfulness"))]
+        partial = {k[:-2]: v for k, v in gen[0].summary.items() if k.endswith("_n")}
+        if partial:
+            parts += ["", "Averaged over a subset of questions: " + ", ".join(
+                f"`{k}` (n={v} of {gen[0].summary['n']})" for k, v in sorted(partial.items()))]
     return "\n".join(parts) + "\n"
 
 

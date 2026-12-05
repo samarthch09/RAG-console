@@ -25,7 +25,7 @@ class HybridRetriever:
         if mode in ("hybrid", "dense") and self.dense is not None:
             lists.append(self.dense.search(query, candidate_k, filters))
         if mode in ("hybrid", "sparse") and self.sparse is not None:
-            lists.append(self.sparse.search(query, candidate_k))
+            lists.append(self.sparse.search(query, candidate_k, filters))
         if len(lists) == 1:
             return lists[0][:top_k]
         return reciprocal_rank_fusion(lists, k=self.rrf_k, top_k=top_k)

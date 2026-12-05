@@ -63,3 +63,9 @@ def test_percentile_and_aggregate():
                        {"mrr": 0.5, "latency_ms": 30, "flag": False}])
     assert agg["n"] == 2 and agg["mrr"] == 0.75
     assert agg["latency_p50_ms"] == 20 and "flag" not in agg
+
+
+def test_aggregate_reports_count_for_partial_metrics():
+    agg = M.aggregate([{"mrr": 1.0, "answer_f1": 0.9}, {"mrr": 0.5}, {"mrr": 0.0}])
+    assert agg["n"] == 3 and agg["answer_f1"] == 0.9 and agg["answer_f1_n"] == 1
+    assert "mrr_n" not in agg

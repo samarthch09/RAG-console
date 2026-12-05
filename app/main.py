@@ -5,6 +5,8 @@ here under /api/v1 incrementally.
 """
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -19,7 +21,17 @@ def create_app() -> FastAPI:
     settings = get_settings()
     configure_logging("DEBUG" if settings.debug else "INFO")
 
-    app = FastAPI(title="Index — Knowledge Intelligence Platform", version="2.0.0")
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        if settings.reranker == "cross-encoder":
+            # Load the model before serving, so no request pays the download/load cost.
+            from starlette.concurrency import run_in_threadpool
+
+            from app.api.v1.providers import get_pipeline
+            await run_in_threadpool(get_pipeline().reranker.warmup)
+        yield
+
+    app = FastAPI(title="Index — Knowledge Intelligence Platform", version="2.0.0", lifespan=lifespan)
     app.add_middleware(
         CORSMiddleware, allow_origins=settings.cors_origins, allow_credentials=True,
         allow_methods=["*"], allow_headers=["*"],

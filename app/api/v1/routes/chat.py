@@ -4,6 +4,7 @@ import json
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from app.api.v1.deps import get_current_user
@@ -25,8 +26,10 @@ class ChatRequest(BaseModel):
 @router.post("")
 async def chat(body: ChatRequest, _user: User = Depends(get_current_user),
                pipeline: RagPipeline = Depends(get_pipeline)):
-    result = pipeline.answer(body.question, top_k=body.top_k, mode=body.mode,
-                             candidate_k=max(body.top_k, get_settings().rerank_candidate_k))
+    # Retrieval, reranking and generation block (network I/O, CPU inference): keep
+    # them off the event loop. The SSE route iterates its sync generator in a threadpool already.
+    result = await run_in_threadpool(pipeline.answer, body.question, top_k=body.top_k, mode=body.mode,
+                                     candidate_k=max(body.top_k, get_settings().rerank_candidate_k))
     return ok(result.model_dump())
 
 

@@ -95,8 +95,13 @@ async def start_run(org_id: uuid.UUID, workspace_id: uuid.UUID, dataset_id: uuid
                     pipeline: RagPipeline = Depends(get_pipeline)):
     await eval_service.get_workspace(db, org_id, workspace_id)
     ds = await eval_service.get_dataset(db, workspace_id, dataset_id)
+    if body.rerank and getattr(pipeline, "reranker", None) is None:
+        raise ValidationError("rerank=true requested but no reranker is configured (RERANKER=none).")
+    # Tenant scoping: retrieval only sees chunks tagged with this workspace. Chunks
+    # without a workspace_id are never returned, so a run fails closed, not open.
     cfg = EvalConfig(name=body.name or f"{body.mode}{' + rerank' if body.rerank else ''}", mode=body.mode,
-                     top_k=body.top_k, candidate_k=body.candidate_k, rerank=body.rerank, generate=body.generate)
+                     top_k=body.top_k, candidate_k=body.candidate_k, rerank=body.rerank, generate=body.generate,
+                     filters={"workspace_id": str(workspace_id)})
     run = await eval_service.run_dataset(db, ds, pipeline, cfg, m.user_id)
     return ok(_run_out(run))
 

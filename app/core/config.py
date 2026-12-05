@@ -6,6 +6,7 @@ reaches out to a network at import time, so it is safe to import in tests.
 from __future__ import annotations
 
 from functools import lru_cache
+from typing import Literal
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -43,7 +44,7 @@ class Settings(BaseSettings):
     max_upload_mb: int = 25
     default_top_k: int = 5
     # none | lexical | cross-encoder (cross-encoder needs requirements/rerank.txt)
-    reranker: str = "lexical"
+    reranker: Literal["none", "lexical", "cross-encoder"] = "lexical"
     rerank_candidate_k: int = 10
     cors_origins: list[str] = ["*"]
 

@@ -148,6 +148,9 @@ def aggregate(per_item: Sequence[dict]) -> dict:
     for k in keys:
         vals = [row[k] for row in per_item if k in row]
         out[k] = round(sum(vals) / len(vals), 4)
+        if len(vals) < len(per_item):
+            # metric only exists for some items (e.g. answer_f1 needs a reference answer)
+            out[f"{k}_n"] = len(vals)
     lat = [row["latency_ms"] for row in per_item if "latency_ms" in row]
     if lat:
         out["latency_p50_ms"] = round(percentile(lat, 50), 2)

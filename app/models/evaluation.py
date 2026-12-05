@@ -3,7 +3,7 @@ from __future__ import annotations
 import datetime as _dt
 import uuid
 
-from sqlalchemy import JSON, DateTime, Enum, Float, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import JSON, DateTime, Enum, Float, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db.base import Base
@@ -32,6 +32,8 @@ class EvaluationItem(UUIDMixin, TimestampMixin, Base):
     expected_answer: Mapped[str | None] = mapped_column(Text)
     relevant_chunk_ids: Mapped[list | None] = mapped_column(JSON)
     question_type: Mapped[str] = mapped_column(String(64), default="general", nullable=False)
+    # upload order; created_at ties within one transaction, so it cannot order items
+    position: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
 
 
 class EvaluationRun(UUIDMixin, TimestampMixin, Base):

@@ -128,8 +128,10 @@ setting where ~40 ms extra latency per query is acceptable.
   evaluated (needs an API key).
 - API runs execute synchronously in the request. Moving them onto the durable job
   queue is needed before large datasets.
-- Live retrieval is not yet filtered by workspace, so an API eval run uses whatever
-  the configured pipeline indexes.
+- API eval runs filter retrieval by `workspace_id`, and chunks without that tag are
+  never returned, so runs fail closed. Live ingestion does not tag chunks with a
+  workspace yet, so API runs against the live index return no results until it does;
+  `/chat` itself is still unscoped (tracked separately).
 
 ## Verification
 `python -m pytest -q`: 72 tests plus 1 opt-in real-model test (62 at the M4 commit; the rest came with the reranker fixes). Added for M4: hand-computed metric values (nDCG,

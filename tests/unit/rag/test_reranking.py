@@ -123,3 +123,23 @@ def test_real_cross_encoder_ranks_paraphrase_answer_first():
              RetrievedChunk("hr-02", "Primary caregivers receive 20 weeks of fully paid parental leave.", 0.1, {})]
     out = CrossEncoderReranker().rerank(q, cands, top_n=2)
     assert out[0].id == "hr-02"
+
+
+def test_reranker_setting_rejects_unknown_values():
+    from pydantic import ValidationError
+    from app.core.config import Settings
+
+    assert Settings(reranker="cross-encoder").reranker == "cross-encoder"
+    with pytest.raises(ValidationError):
+        Settings(reranker="cross_encoder")
+
+
+def test_bm25_and_hybrid_honour_filters():
+    from app.rag.retrieval.base import HybridRetriever
+    from app.rag.retrieval.bm25 import BM25
+
+    docs = [RetrievedChunk("mine", "refund policy", 0, {"workspace_id": "a"}),
+            RetrievedChunk("theirs", "refund policy refund", 0, {"workspace_id": "b"})]
+    assert [c.id for c in BM25(docs).search("refund", 5, {"workspace_id": "a"})] == ["mine"]
+    hybrid = HybridRetriever(dense=None, sparse=BM25(docs))
+    assert [c.id for c in hybrid.search("refund", filters={"workspace_id": "a"}, mode="sparse")] == ["mine"]

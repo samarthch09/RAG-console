@@ -54,6 +54,10 @@ class CrossEncoderReranker:
         self.device = device
         self._model = model
 
+    def warmup(self) -> None:  # pragma: no cover - needs the optional dependency + download
+        """Load (and on first use download) the model now, not on the first request."""
+        self._get_model()
+
     def _get_model(self):  # pragma: no cover - needs the optional dependency + download
         if self._model is None:
             from sentence_transformers import CrossEncoder  # lazy, optional

@@ -1,3 +1,6 @@
+import asyncio
+import datetime as dt
+import uuid
 from pathlib import Path
 
 import pytest
@@ -6,7 +9,10 @@ from app.api.v1.providers import get_pipeline
 from app.evaluation.cli import build_offline_pipeline
 from app.evaluation.dataset import load_corpus
 from app.main import app
-from app.models.enums import Role
+from app.models import EvaluationRun
+from app.models.enums import EvalRunStatus, Role
+from app.rag.types import RetrievedChunk
+from app.services import eval_service
 
 BENCH = Path(__file__).resolve().parents[2] / "benchmarks" / "halcyon-handbook"
 ITEMS = [
@@ -28,14 +34,6 @@ def _h(tok):
 
 
 @pytest.fixture
-def offline_pipeline():
-    pipe = build_offline_pipeline(load_corpus(BENCH / "corpus.jsonl"))
-    app.dependency_overrides[get_pipeline] = lambda: pipe
-    yield pipe
-    app.dependency_overrides.pop(get_pipeline, None)
-
-
-@pytest.fixture
 def tenant(client):
     owner = _register(client, "owner@a.io", "OrgA")
     tok = owner["access_token"]
@@ -44,6 +42,21 @@ def tenant(client):
                      headers=_h(tok)).json()["data"]["id"]
     return {"tok": tok, "org": org, "ws": ws, "user": owner["user"],
             "base": f"/api/v1/organizations/{org}/workspaces/{ws}/evaluations"}
+
+
+@pytest.fixture
+def offline_pipeline(tenant):
+    """Benchmark corpus tagged as the tenant's workspace, plus one foreign chunk that
+    matches q1 better than anything else but belongs to another workspace."""
+    corpus = load_corpus(BENCH / "corpus.jsonl")
+    for c in corpus:
+        c.metadata["workspace_id"] = tenant["ws"]
+    corpus.append(RetrievedChunk("foreign-secret", "Error HX-4012 means: OTHER TENANT CONFIDENTIAL DATA.", 0.0,
+                                 {"workspace_id": str(uuid.uuid4())}))
+    pipe = build_offline_pipeline(corpus)
+    app.dependency_overrides[get_pipeline] = lambda: pipe
+    yield pipe
+    app.dependency_overrides.pop(get_pipeline, None)
 
 
 def _create(client, t, name="smoke"):
@@ -136,3 +149,70 @@ def test_candidate_k_must_cover_top_k(client, tenant):
     r = client.post(f"{tenant['base']}/datasets/{ds['id']}/runs", json={"top_k": 10, "candidate_k": 5},
                     headers=_h(tenant["tok"]))
     assert r.status_code == 422
+
+
+def test_run_never_retrieves_other_workspaces_chunks(client, tenant, offline_pipeline):
+    ds = _create(client, tenant).json()["data"]
+    run = client.post(f"{tenant['base']}/datasets/{ds['id']}/runs", json={"generate": True, "top_k": 5},
+                      headers=_h(tenant["tok"])).json()["data"]
+    detail = client.get(f"{tenant['base']}/datasets/{ds['id']}/runs/{run['id']}", headers=_h(tenant["tok"]))
+    body = detail.text
+    assert "foreign-secret" not in body and "OTHER TENANT" not in body
+    assert run["config"]["filters"] == {"workspace_id": tenant["ws"]}
+
+
+def test_unscoped_chunks_fail_closed(client, tenant):
+    """Chunks without a workspace tag (as in the live index today) are never returned."""
+    app.dependency_overrides[get_pipeline] = lambda: build_offline_pipeline(load_corpus(BENCH / "corpus.jsonl"))
+    try:
+        ds = _create(client, tenant).json()["data"]
+        run = client.post(f"{tenant['base']}/datasets/{ds['id']}/runs", json={}, headers=_h(tenant["tok"]))
+        assert run.json()["data"]["metrics"]["recall@5"] == 0.0
+    finally:
+        app.dependency_overrides.pop(get_pipeline, None)
+
+
+def test_rerank_without_reranker_is_rejected(client, tenant, offline_pipeline):
+    offline_pipeline.reranker = None
+    ds = _create(client, tenant).json()["data"]
+    r = client.post(f"{tenant['base']}/datasets/{ds['id']}/runs", json={"rerank": True}, headers=_h(tenant["tok"]))
+    assert r.status_code == 422 and "no reranker" in r.json()["error"]["message"]
+
+
+def test_failure_while_saving_results_marks_run_failed(client, tenant, offline_pipeline, monkeypatch):
+    def _boom(**_):
+        raise RuntimeError("disk full")
+
+    monkeypatch.setattr(eval_service, "EvaluationResult", _boom)
+    ds = _create(client, tenant).json()["data"]
+    run = client.post(f"{tenant['base']}/datasets/{ds['id']}/runs", json={}, headers=_h(tenant["tok"])).json()["data"]
+    assert run["status"] == "failed" and "disk full" in run["error"]
+    listed = client.get(f"{tenant['base']}/datasets/{ds['id']}/runs", headers=_h(tenant["tok"])).json()["data"]
+    assert listed[0]["status"] == "failed"
+
+
+def test_stale_running_run_is_reported_failed(client, tenant, Session):
+    ds = _create(client, tenant).json()["data"]
+    old = dt.datetime.now(dt.timezone.utc) - eval_service.STALE_AFTER - dt.timedelta(minutes=1)
+
+    async def _seed():
+        async with Session() as s:
+            run = EvaluationRun(dataset_id=uuid.UUID(ds["id"]), status=EvalRunStatus.RUNNING, created_at=old)
+            s.add(run)
+            await s.commit()
+            return str(run.id)
+
+    run_id = asyncio.run(_seed())
+    r = client.get(f"{tenant['base']}/datasets/{ds['id']}/runs/{run_id}", headers=_h(tenant["tok"])).json()["data"]
+    assert r["status"] == "failed" and "did not finish" in r["error"]
+
+
+def test_results_keep_upload_order(client, tenant, offline_pipeline):
+    items = [{"id": f"q{i}", "question": f"question {i} about HX-4012", "relevant_ids": ["api-02"]}
+             for i in range(12)]
+    ds = client.post(f"{tenant['base']}/datasets", json={"name": "order", "items": items},
+                     headers=_h(tenant["tok"])).json()["data"]
+    run = client.post(f"{tenant['base']}/datasets/{ds['id']}/runs", json={}, headers=_h(tenant["tok"])).json()["data"]
+    detail = client.get(f"{tenant['base']}/datasets/{ds['id']}/runs/{run['id']}",
+                        headers=_h(tenant["tok"])).json()["data"]
+    assert [r["external_id"] for r in detail["results"]] == [f"q{i}" for i in range(12)]

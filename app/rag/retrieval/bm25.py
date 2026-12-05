@@ -26,10 +26,12 @@ class BM25:
             term: math.log(1 + (n - freq + 0.5) / (freq + 0.5)) for term, freq in df.items()
         }
 
-    def search(self, query: str, top_k: int = 10) -> list[RetrievedChunk]:
+    def search(self, query: str, top_k: int = 10, filters: dict | None = None) -> list[RetrievedChunk]:
         q_terms = tokenize(query)
         scored: list[tuple[int, float]] = []
         for i, tf in enumerate(self._tf):
+            if filters and any(self.docs[i].metadata.get(k) != v for k, v in filters.items()):
+                continue
             dl = self._lengths[i] or 1
             score = 0.0
             for term in q_terms:
