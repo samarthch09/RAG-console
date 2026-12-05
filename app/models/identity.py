@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import datetime as _dt
 import uuid
 
-from sqlalchemy import Boolean, Enum, ForeignKey, String, UniqueConstraint
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
@@ -57,3 +58,13 @@ class Workspace(UUIDMixin, TimestampMixin, Base):
     slug: Mapped[str] = mapped_column(String(255), nullable=False)
 
     organization: Mapped["Organization"] = relationship(back_populates="workspaces")
+
+
+class RefreshToken(UUIDMixin, TimestampMixin, Base):
+    """Server-side record of issued refresh tokens, enabling rotation + revocation."""
+    __tablename__ = "refresh_tokens"
+
+    jti: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    revoked: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    expires_at: Mapped[_dt.datetime | None] = mapped_column(DateTime(timezone=True))
