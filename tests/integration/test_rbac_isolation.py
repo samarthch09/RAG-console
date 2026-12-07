@@ -41,3 +41,15 @@ def test_owner_can_create_but_viewer_cannot(client, add_membership):
                     headers={"Authorization": f"Bearer {c['access_token']}"})
     assert r.status_code == 403
     assert r.json()["error"]["code"] == "forbidden"
+
+
+def test_duplicate_or_malformed_workspace_slug_is_rejected(client):
+    a = _register(client, "owner@a.io", "OrgA")
+    h = {"Authorization": f"Bearer {a['access_token']}"}
+    org = client.get("/api/v1/organizations", headers=h).json()["data"][0]["id"]
+    url = f"/api/v1/organizations/{org}/workspaces"
+    assert client.post(url, json={"name": "R", "slug": "research"}, headers=h).status_code == 201
+    r = client.post(url, json={"name": "R2", "slug": "research"}, headers=h)
+    assert r.status_code == 409 and r.json()["error"]["code"] == "conflict"
+    assert client.post(url, json={"name": "Bad", "slug": "Has Spaces"}, headers=h).status_code == 422
+    assert sorted(w["slug"] for w in client.get(url, headers=h).json()["data"]) == ["default", "research"]

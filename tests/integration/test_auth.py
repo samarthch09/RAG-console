@@ -59,3 +59,9 @@ def test_logout_revokes_refresh(client):
     refresh = _register(client).json()["data"]["refresh_token"]
     assert client.post("/api/v1/auth/logout", json={"refresh_token": refresh}).status_code == 200
     assert client.post("/api/v1/auth/refresh", json={"refresh_token": refresh}).status_code == 401
+
+
+def test_web_ui_is_served_at_root(client):
+    r = client.get("/")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
+    assert "/api/v1" in r.text and "Knowledge platform" in r.text

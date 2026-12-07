@@ -4,9 +4,11 @@ import uuid
 
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import get_current_user, get_org_membership, require_role
+from app.core.exceptions import ConflictError
 from app.core.responses import ok
 from app.db.session import get_db
 from app.models import Membership, User, Workspace
@@ -18,7 +20,7 @@ router = APIRouter(prefix="/organizations", tags=["organizations"])
 
 class WorkspaceCreate(BaseModel):
     name: str = Field(min_length=1, max_length=255)
-    slug: str = Field(min_length=1, max_length=255)
+    slug: str = Field(min_length=1, max_length=255, pattern=r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 
 
 @router.get("")
@@ -46,5 +48,9 @@ async def create_workspace(
 ):
     ws = Workspace(organization_id=org_id, name=body.name, slug=body.slug)
     db.add(ws)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError as exc:
+        await db.rollback()
+        raise ConflictError(f"A workspace with slug '{body.slug}' already exists.") from exc
     return ok({"id": str(ws.id), "name": ws.name, "slug": ws.slug})

@@ -6,15 +6,19 @@ here under /api/v1 incrementally.
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 
 from app.api.errors import register_error_handlers
 from app.api.v1.routes import auth, chat, documents, evaluations, organizations
 from app.core.config import get_settings
 from app.core.logging import configure_logging
 from app.core.responses import ok
+
+WEB_UI = Path(__file__).parent / "web" / "index.html"
 
 
 def create_app() -> FastAPI:
@@ -47,6 +51,11 @@ def create_app() -> FastAPI:
     @app.get("/api/v1/health")
     async def health():
         return ok({"status": "ok", "service": settings.app_name})
+
+    @app.get("/", include_in_schema=False)
+    async def web_ui():
+        # One static page; it talks to /api/v1 with the user's bearer token.
+        return FileResponse(WEB_UI, headers={"Cache-Control": "no-cache"})
 
     return app
 

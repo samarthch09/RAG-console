@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Index · Platform</title>
+<style>
+  :root{
+    --ink:#0d1117; --panel:#12181f; --panel-2:#161d26; --line:#232b35;
+    --text:#dbe2ea; --muted:#7c8797; --amber:#e8a33d; --amber-dim:#8a662a;
+    --green:#5fbf82; --red:#e0685f;
+    --mono:"SFMono-Regular","JetBrains Mono",Consolas,Menlo,monospace;
+    --serif:"Iowan Old Style","Georgia","Times New Roman",serif;
+  }
+  *{box-sizing:border-box;}
+  html,body{height:100%;}
+  body{
+    margin:0; background:var(--ink); color:var(--text); font-family:var(--mono); font-size:14px; line-height:1.5;
+    background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
+    background-size:64px 64px; background-position:-1px -1px; background-attachment:fixed;
+  }
+  [hidden]{display:none !important;}
+  button,input,select,textarea{font-family:var(--mono); font-size:13px; color:var(--text);}
+  input,select,textarea{background:var(--panel-2); border:1px solid var(--line); border-radius:3px; padding:9px 10px;}
+  input:focus,select:focus,textarea:focus{outline:none; border-color:var(--amber-dim);}
+  button{cursor:pointer;}
+  .btn{background:var(--amber); color:#1b1305; border:none; border-radius:3px; padding:9px 16px; font-weight:700; letter-spacing:.03em;}
+  .btn:hover{filter:brightness(1.08);}
+  .btn:disabled{background:var(--amber-dim); cursor:not-allowed;}
+  .ghost{background:none; border:1px solid var(--line); border-radius:3px; padding:6px 10px; color:var(--muted);}
+  .ghost:hover{color:var(--text); border-color:var(--muted);}
+  .danger:hover{color:var(--red); border-color:var(--red);}
+  .wrap{max-width:1180px; margin:0 auto; padding:24px 20px 60px;}
+
+  header{display:flex; align-items:baseline; justify-content:space-between; margin-bottom:22px; flex-wrap:wrap; gap:10px;}
+  .brand{display:flex; align-items:baseline; gap:12px;}
+  .brand .mark{font-family:var(--serif); font-style:italic; font-size:26px; color:var(--amber); letter-spacing:.5px;}
+  .brand .sub{color:var(--muted); font-size:12px; letter-spacing:.08em; text-transform:uppercase;}
+  .who{display:flex; align-items:center; gap:10px; font-size:12px; color:var(--muted);}
+
+  .panel{background:var(--panel); border:1px solid var(--line); border-radius:4px; padding:18px;}
+  .panel h2{margin:0 0 14px; font-size:11px; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); font-weight:600;}
+  .muted{color:var(--muted);}
+  .small{font-size:12px;}
+  .err{color:var(--red); font-size:12.5px; min-height:1em;}
+
+  /* auth */
+  .auth{max-width:380px; margin:8vh auto 0;}
+  .auth form{display:flex; flex-direction:column; gap:10px;}
+  .tabs{display:flex; gap:4px; margin-bottom:16px; border-bottom:1px solid var(--line);}
+  .tab{background:none; border:none; border-bottom:2px solid transparent; padding:8px 12px; color:var(--muted);
+       font-size:11px; letter-spacing:.12em; text-transform:uppercase; margin-bottom:-1px;}
+  .tab.on{color:var(--amber); border-bottom-color:var(--amber);}
+
+  /* app layout */
+  .layout{display:grid; grid-template-columns:240px 1fr; gap:18px; align-items:start;}
+  @media (max-width:860px){ .layout{grid-template-columns:1fr;} }
+  .ws-list{list-style:none; margin:0 0 14px; padding:0;}
+  .ws-list li button{width:100%; text-align:left; background:none; border:none; border-left:2px solid transparent;
+       padding:7px 10px; color:var(--muted);}
+  .ws-list li button.on{color:var(--text); border-left-color:var(--amber); background:var(--panel-2);}
+  .ws-new{display:flex; flex-direction:column; gap:8px; border-top:1px solid var(--line); padding-top:12px;}
+
+  /* chat */
+  .chat{display:flex; flex-direction:column; height:68vh; min-height:420px;}
+  .scroll{flex:1; overflow-y:auto; padding-right:6px; margin-bottom:12px;}
+  .msg{margin-bottom:22px;}
+  .role{font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--muted); margin-bottom:5px;}
+  .msg.user .role{color:var(--amber);}
+  .bubble{font-family:var(--serif); font-size:15.5px; line-height:1.6; white-space:pre-wrap;}
+  .msg.user .bubble{font-family:var(--mono); font-size:13.5px;}
+  .cite{color:var(--amber); cursor:pointer; font-family:var(--mono); font-size:11px; vertical-align:super; padding:0 1px;}
+  .cite.dead{color:var(--muted); cursor:default;}
+  .meta-line{font-size:11px; color:var(--muted); margin-top:6px;}
+  .badge{font-size:10px; padding:1px 6px; border-radius:2px; border:1px solid var(--line); text-transform:uppercase; letter-spacing:.06em;}
+  .badge.ok{color:var(--green); border-color:var(--green);}
+  .badge.warn{color:var(--amber); border-color:var(--amber);}
+  .badge.bad{color:var(--red); border-color:var(--red);}
+  .sources{margin-top:10px; border-top:1px dashed var(--line); padding-top:8px;}
+  .src{font-size:12px; padding:5px 6px; border-radius:3px; cursor:pointer;}
+  .src:hover{background:var(--panel-2);}
+  .src.hl{background:rgba(232,163,61,.10); outline:1px solid var(--amber-dim);}
+  .src .n{color:var(--amber); margin-right:6px;}
+  .src .body{display:none; margin-top:6px; color:var(--muted); font-family:var(--serif); font-size:14px; white-space:pre-wrap;}
+  .src.open .body{display:block;}
+  .composer{display:flex; gap:8px; border-top:1px solid var(--line); padding-top:12px;}
+  .composer input{flex:1;}
+  .empty{color:var(--muted); font-size:13px; padding:40px 4px; text-align:center;}
+  .empty .glyph{font-family:var(--serif); font-style:italic; font-size:28px; color:var(--amber-dim); display:block; margin-bottom:8px;}
+
+  /* documents */
+  .dropzone{display:block; border:1px dashed var(--line); border-radius:4px; padding:24px 14px; text-align:center; color:var(--muted);
+            cursor:pointer; transition:border-color .15s,background .15s; margin-bottom:16px;}
+  .dropzone.drag{border-color:var(--amber); background:rgba(232,163,61,.06); color:var(--text);}
+  .dropzone strong{color:var(--text); display:block; margin-bottom:4px;}
+  table{width:100%; border-collapse:collapse; font-size:12.5px;}
+  th{text-align:left; font-weight:600; color:var(--muted); font-size:10.5px; letter-spacing:.1em; text-transform:uppercase;
+     border-bottom:1px solid var(--line); padding:6px 8px;}
+  td{border-bottom:1px solid var(--line); padding:8px; vertical-align:top;}
+  td.num,th.num{text-align:right; font-variant-numeric:tabular-nums;}
+  tr.click{cursor:pointer;} tr.click:hover td{background:var(--panel-2);}
+  tr.sel td{background:rgba(232,163,61,.07);}
+
+  /* evaluations */
+  .row{display:flex; gap:10px; align-items:center; flex-wrap:wrap;}
+  .split{display:grid; grid-template-columns:1fr 1fr; gap:16px;}
+  @media (max-width:980px){ .split{grid-template-columns:1fr;} }
+  textarea{width:100%; min-height:150px; resize:vertical;}
+  .metrics{display:grid; grid-template-columns:repeat(auto-fill,minmax(120px,1fr)); gap:8px; margin:12px 0;}
+  .stat{border:1px solid var(--line); border-radius:3px; padding:8px 10px; background:var(--panel-2);}
+  .stat .v{font-family:var(--serif); font-size:20px; color:var(--amber);}
+  .stat .l{font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.08em;}
+  .ids{font-size:11px; color:var(--muted); word-break:break-all;}
+  .hit{color:var(--green);}
+  .section{margin-top:18px;}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand"><span class="mark">Index</span><span class="sub">Knowledge platform</span></div>
+    <div class="who" id="who" hidden>
+      <select id="orgSelect" aria-label="Organization"></select>
+      <span id="whoEmail"></span>
+      <button class="ghost" id="logoutBtn">Sign out</button>
+    </div>
+  </header>
+
+  <!-- sign in / register -->
+  <section class="panel auth" id="authView" hidden>
+    <div class="tabs">
+      <button class="tab on" data-auth="login">Sign in</button>
+      <button class="tab" data-auth="register">Create account</button>
+    </div>
+    <form id="authForm">
+      <input id="email" type="email" placeholder="email" autocomplete="username" required />
+      <input id="password" type="password" placeholder="password (8+ characters)" autocomplete="current-password" required minlength="8" />
+      <input id="fullName" placeholder="your name (optional)" hidden />
+      <input id="orgName" placeholder="organization name" hidden />
+      <button class="btn" type="submit" id="authSubmit">Sign in</button>
+      <div class="err" id="authErr"></div>
+    </form>
+  </section>
+
+  <!-- main app -->
+  <div class="layout" id="appView" hidden>
+    <aside class="panel">
+      <h2>Workspaces</h2>
+      <ul class="ws-list" id="wsList"></ul>
+      <form class="ws-new" id="wsForm">
+        <input id="wsName" placeholder="new workspace name" required maxlength="255" />
+        <button class="ghost" type="submit">Create workspace</button>
+        <div class="err" id="wsErr"></div>
+      </form>
+    </aside>
+
+    <main class="panel">
+      <div class="tabs">
+        <button class="tab on" data-view="chat">Chat</button>
+        <button class="tab" data-view="docs">Documents</button>
+        <button class="tab" data-view="evals">Evaluations</button>
+      </div>
+
+      <section id="view-chat" class="chat">
+        <div class="scroll" id="chatScroll">
+          <div class="empty" id="chatEmpty"><span class="glyph">ask the corpus</span>
+            Answers come only from this workspace's documents, with numbered citations.</div>
+        </div>
+        <form class="composer" id="chatForm">
+          <input id="question" placeholder="Ask a question about this workspace's documents" maxlength="2000" autocomplete="off" />
+          <select id="mode" aria-label="Retrieval mode">
+            <option value="hybrid">hybrid</option><option value="dense">dense</option><option value="sparse">keyword</option>
+          </select>
+          <button class="btn" type="submit" id="askBtn">Ask</button>
+        </form>
+      </section>
+
+      <section id="view-docs" hidden>
+        <label class="dropzone" id="dropzone">
+          <strong>Drop a PDF, TXT or MD file here</strong>
+          <span class="small">or click to choose · it is chunked, embedded and indexed for this workspace</span>
+          <input type="file" id="fileInput" accept=".pdf,.txt,.md" multiple hidden />
+        </label>
+        <div class="err" id="docErr"></div>
+        <table>
+          <thead><tr><th>File</th><th>Status</th><th class="num">Chunks</th><th class="num">Pages</th><th class="num">Size</th><th>Added</th><th></th></tr></thead>
+          <tbody id="docRows"></tbody>
+        </table>
+        <div class="empty" id="docsEmpty" hidden>No documents yet.</div>
+      </section>
+
+      <section id="view-evals" hidden>
+        <div class="split">
+          <div>
+            <h2>Datasets</h2>
+            <table><thead><tr><th>Name</th><th class="num">Questions</th></tr></thead><tbody id="dsRows"></tbody></table>
+            <div class="empty" id="dsEmpty" hidden>No datasets yet.</div>
+          </div>
+          <div>
+            <h2>New dataset</h2>
+            <textarea id="dsJson" spellcheck="false" placeholder='{"name": "smoke", "items": [{"question": "...", "relevant_ids": ["<chunk id>"], "expected_answer": "..."}]}'></textarea>
+            <div class="row" style="margin-top:8px"><button class="ghost" id="dsCreate">Create dataset</button></div>
+            <div class="err" id="dsErr"></div>
+          </div>
+        </div>
+
+        <div class="section" id="runsBox" hidden>
+          <h2>Runs · <span id="dsTitle"></span></h2>
+          <form class="row" id="runForm">
+            <select id="runMode"><option>hybrid</option><option>dense</option><option>sparse</option></select>
+            <label class="small muted">top_k <input id="runTopK" type="number" value="5" min="1" max="50" style="width:64px" /></label>
+            <label class="small muted"><input id="runRerank" type="checkbox" /> rerank</label>
+            <label class="small muted"><input id="runGenerate" type="checkbox" /> score answers</label>
+            <button class="btn" type="submit" id="runBtn">Run evaluation</button>
+          </form>
+          <div class="err" id="runErr"></div>
+          <table style="margin-top:10px"><thead><tr><th>Started</th><th>Config</th><th>Status</th><th class="num">Recall@k</th><th class="num">MRR</th><th class="num">nDCG@k</th></tr></thead>
+            <tbody id="runRows"></tbody></table>
+        </div>
+
+        <div class="section" id="runDetail" hidden>
+          <h2>Run detail</h2>
+          <div class="metrics" id="runMetrics"></div>
+          <table><thead><tr><th>Question</th><th>Type</th><th class="num">Recall</th><th>Relevant / retrieved</th></tr></thead>
+            <tbody id="resultRows"></tbody></table>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+"use strict";
+const API = "/api/v1";
+const $ = (id) => document.getElementById(id);
+const state = {
+  access: localStorage.getItem("idx.access"), refresh: localStorage.getItem("idx.refresh"),
+  user: null, orgs: [], org: localStorage.getItem("idx.org"), workspaces: [],
+  ws: localStorage.getItem("idx.ws"), view: "chat", dataset: null, run: null,
+};
+
+/* Build DOM nodes without innerHTML, so document text can never inject markup. */
+function el(tag, attrs = {}, ...kids) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (v == null || v === false) continue;
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v === true ? "" : v);
+  }
+  for (const k of kids.flat()) if (k != null) n.append(k.nodeType ? k : String(k));
+  return n;
+}
+
+/* ---------- API with token refresh ---------- */
+function saveTokens(a, r) {
+  state.access = a; state.refresh = r;
+  if (a) { localStorage.setItem("idx.access", a); localStorage.setItem("idx.refresh", r); }
+  else { localStorage.removeItem("idx.access"); localStorage.removeItem("idx.refresh"); }
+}
+async function tryRefresh() {
+  if (!state.refresh) return false;
+  const r = await fetch(`${API}/auth/refresh`, {method: "POST", headers: {"Content-Type": "application/json"},
+                                                body: JSON.stringify({refresh_token: state.refresh})});
+  if (!r.ok) return false;
+  const d = (await r.json()).data; saveTokens(d.access_token, d.refresh_token); return true;
+}
+async function raw(path, opts = {}, retry = true) {
+  const headers = Object.assign({}, opts.headers || {});
+  if (state.access) headers.Authorization = `Bearer ${state.access}`;
+  if (opts.json !== undefined) { headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(opts.json); }
+  const res = await fetch(API + path, {...opts, headers});
+  if (res.status === 401 && retry && await tryRefresh()) return raw(path, opts, false);
+  if (res.status === 401) { signOut(); throw new Error("Your session has expired. Sign in again."); }
+  return res;
+}
+async function api(path, opts) {
+  const res = await raw(path, opts);
+  if (res.status === 204) return null;
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const e = body.error || {};
+    // Validation errors list each bad field; show those rather than the generic message.
+    const fields = Array.isArray(e.details)
+      ? e.details.map((d) => `${(d.loc || []).slice(-1)[0] || "request"}: ${d.msg}`).join("; ") : "";
+    const err = new Error(fields || e.message || `Request failed (${res.status})`);
+    err.status = res.status; err.details = e.details; throw err;
+  }
+  return body.data;
+}
+const wsPath = () => `/organizations/${state.org}/workspaces/${state.ws}`;
+
+/* ---------- auth ---------- */
+let authMode = "login";
+document.querySelectorAll("[data-auth]").forEach((b) => b.addEventListener("click", () => {
+  authMode = b.dataset.auth;
+  document.querySelectorAll("[data-auth]").forEach((x) => x.classList.toggle("on", x === b));
+  $("fullName").hidden = $("orgName").hidden = authMode === "login";
+  $("orgName").required = authMode === "register";
+  $("password").autocomplete = authMode === "login" ? "current-password" : "new-password";
+  $("authSubmit").textContent = authMode === "login" ? "Sign in" : "Create account";
+  $("authErr").textContent = "";
+}));
+$("authForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("authErr").textContent = ""; $("authSubmit").disabled = true;
+  try {
+    const body = {email: $("email").value.trim(), password: $("password").value};
+    if (authMode === "register") Object.assign(body, {full_name: $("fullName").value.trim() || null,
+                                                       organization_name: $("orgName").value.trim()});
+    const d = await api(`/auth/${authMode}`, {method: "POST", json: body});
+    saveTokens(d.access_token, d.refresh_token); $("password").value = "";
+    await boot();
+  } catch (err) { $("authErr").textContent = err.message; }
+  finally { $("authSubmit").disabled = false; }
+});
+async function signOut() {
+  const r = state.refresh; saveTokens(null, null);
+  if (r) fetch(`${API}/auth/logout`, {method: "POST", headers: {"Content-Type": "application/json"},
+                                      body: JSON.stringify({refresh_token: r})}).catch(() => {});
+  state.user = null; show(false);
+}
+$("logoutBtn").addEventListener("click", signOut);
+
+function show(signedIn) {
+  $("authView").hidden = signedIn; $("appView").hidden = !signedIn; $("who").hidden = !signedIn;
+}
+
+/* ---------- orgs & workspaces ---------- */
+async function boot() {
+  if (!state.access) return show(false);
+  try { state.user = await api("/auth/me"); } catch { return show(false); }
+  $("whoEmail").textContent = state.user.email;
+  state.orgs = await api("/organizations");
+  if (!state.orgs.some((o) => o.id === state.org)) state.org = state.orgs[0]?.id || null;
+  $("orgSelect").replaceChildren(...state.orgs.map((o) => el("option", {value: o.id, selected: o.id === state.org}, o.name)));
+  show(true);
+  await loadWorkspaces();
+}
+$("orgSelect").addEventListener("change", async (e) => {
+  state.org = e.target.value; localStorage.setItem("idx.org", state.org); state.ws = null; await loadWorkspaces();
+});
+async function loadWorkspaces() {
+  localStorage.setItem("idx.org", state.org);
+  state.workspaces = state.org ? await api(`/organizations/${state.org}/workspaces`) : [];
+  if (!state.workspaces.some((w) => w.id === state.ws)) state.ws = state.workspaces[0]?.id || null;
+  renderWorkspaces(); selectWorkspace(state.ws);
+}
+function renderWorkspaces() {
+  $("wsList").replaceChildren(...state.workspaces.map((w) => el("li", {}, el("button", {
+    class: w.id === state.ws ? "on" : "", onclick: () => selectWorkspace(w.id)}, w.name))));
+}
+function selectWorkspace(id) {
+  state.ws = id; if (id) localStorage.setItem("idx.ws", id);
+  state.dataset = state.run = null;
+  renderWorkspaces(); resetChat(); refreshView();
+}
+const slugify = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "workspace";
+$("wsForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("wsErr").textContent = "";
+  const name = $("wsName").value.trim();
+  try {
+    const w = await api(`/organizations/${state.org}/workspaces`, {method: "POST", json: {name, slug: slugify(name)}});
+    $("wsName").value = ""; state.ws = w.id; await loadWorkspaces();
+  } catch (err) { $("wsErr").textContent = err.status === 403 ? "Only editors can create workspaces." : err.message; }
+});
+
+/* ---------- views ---------- */
+document.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => {
+  state.view = b.dataset.view;
+  document.querySelectorAll("[data-view]").forEach((x) => x.classList.toggle("on", x === b));
+  refreshView();
+}));
+function refreshView() {
+  for (const v of ["chat", "docs", "evals"]) $(`view-${v}`).hidden = state.view !== v;
+  if (!state.ws) return;
+  if (state.view === "docs") loadDocs();
+  if (state.view === "evals") loadDatasets();
+}
+
+/* ---------- chat (streamed) ---------- */
+function resetChat() { $("chatScroll").replaceChildren($("chatEmpty")); $("chatEmpty").hidden = false; }
+const scrollDown = () => { const s = $("chatScroll"); s.scrollTop = s.scrollHeight; };
+
+function renderAnswer(target, text, sourceCount, onCite) {
+  // Text with [n] markers turned into clickable superscripts; markers naming no source are greyed.
+  const parts = []; let last = 0;
+  for (const m of text.matchAll(/\[(\d{1,3})\]/g)) {
+    parts.push(text.slice(last, m.index));
+    const n = Number(m[1]);
+    parts.push(n >= 1 && n <= sourceCount
+      ? el("span", {class: "cite", title: `source ${n}`, onclick: () => onCite(n)}, `[${n}]`)
+      : el("span", {class: "cite dead", title: "not a retrieved source"}, `[${n}]`));
+    last = m.index + m[0].length;
+  }
+  parts.push(text.slice(last));
+  target.replaceChildren(...parts);
+}
+
+function sourceRow(s) {
+  const where = [s.filename || "document", s.page_number != null ? `p.${s.page_number}` : null, s.section_title]
+    .filter(Boolean).join(" · ");
+  const row = el("div", {class: "src", "data-n": s.n},
+    el("span", {class: "n"}, `[${s.n}]`), where,
+    el("span", {class: "muted small"}, `  score ${Number(s.score).toFixed(3)}`),
+    el("div", {class: "body"}, s.text || ""));
+  row.addEventListener("click", () => row.classList.toggle("open"));
+  return row;
+}
+
+async function* sse(res) {
+  const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = "";
+  for (;;) {
+    const {value, done} = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, {stream: true});
+    let i;
+    while ((i = buf.indexOf("\n\n")) >= 0) {
+      const block = buf.slice(0, i); buf = buf.slice(i + 2);
+      let event = "message", data = "";
+      for (const line of block.split("\n")) {
+        if (line.startsWith("event: ")) event = line.slice(7);
+        else if (line.startsWith("data: ")) data += line.slice(6);
+      }
+      yield {event, data: data ? JSON.parse(data) : null};
+    }
+  }
+}
+
+$("chatForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const q = $("question").value.trim();
+  if (!q || !state.ws) return;
+  $("question").value = ""; $("askBtn").disabled = true; $("chatEmpty").hidden = true;
+  $("chatScroll").append(el("div", {class: "msg user"}, el("div", {class: "role"}, "you"), el("div", {class: "bubble"}, q)));
+  const bubble = el("div", {class: "bubble"}, el("span", {class: "muted"}, "searching…"));
+  const meta = el("div", {class: "meta-line"});
+  const srcBox = el("div", {class: "sources", hidden: true});
+  $("chatScroll").append(el("div", {class: "msg"}, el("div", {class: "role"}, "index"), bubble, meta, srcBox));
+  scrollDown();
+
+  let sources = [], text = "";
+  const highlight = (n) => srcBox.querySelectorAll(".src").forEach((r) => {
+    const on = Number(r.dataset.n) === n; r.classList.toggle("hl", on); if (on) r.classList.add("open");
+  });
+  try {
+    const res = await raw(`${wsPath()}/chat/stream`, {method: "POST", json: {question: q, mode: $("mode").value, top_k: 5}});
+    if (!res.ok) { const b = await res.json().catch(() => ({})); throw new Error(b.error?.message || `Request failed (${res.status})`); }
+    for await (const {event, data} of sse(res)) {
+      if (event === "sources") {
+        sources = data.sources;
+        if (!sources.length) bubble.textContent = "";
+        else { bubble.replaceChildren(); srcBox.hidden = false;
+               srcBox.replaceChildren(el("div", {class: "role"}, "sources"), ...sources.map(sourceRow)); }
+        meta.textContent = `${data.mode} retrieval · ${sources.length} sources${data.reranked ? " · reranked" : ""}`;
+      } else if (event === "token") {
+        text += data.text; renderAnswer(bubble, text, sources.length, highlight);
+      } else if (event === "done") {
+        if (!sources.length) bubble.textContent = "Nothing in this workspace matches that question.";
+        const cited = data.citations.length;
+        meta.append("  ", el("span", {class: `badge ${data.evidence_sufficient ? "ok" : "warn"}`},
+          data.evidence_sufficient ? `${cited} cited` : "no citations"));
+        if (cited) srcBox.querySelectorAll(".src").forEach((r) => {
+          if (!data.citations.some((c) => c.n === Number(r.dataset.n))) r.style.opacity = .55;
+        });
+      } else if (event === "error") {
+        throw new Error(data.message);
+      }
+      scrollDown();
+    }
+  } catch (err) {
+    bubble.replaceChildren(el("span", {class: "err"}, err.message));
+  } finally { $("askBtn").disabled = false; $("question").focus(); }
+});
+
+/* ---------- documents ---------- */
+const fmtSize = (b) => b < 1024 ? `${b} B` : b < 1048576 ? `${(b / 1024).toFixed(1)} KB` : `${(b / 1048576).toFixed(1)} MB`;
+const fmtDate = (s) => s ? new Date(s).toLocaleString([], {dateStyle: "medium", timeStyle: "short"}) : "";
+const statusBadge = (s) => el("span", {class: `badge ${s === "indexed" ? "ok" : s === "failed" ? "bad" : "warn"}`}, s);
+
+async function loadDocs() {
+  let docs;
+  try { docs = await api(`${wsPath()}/documents`); } catch (err) { $("docErr").textContent = err.message; return; }
+  $("docsEmpty").hidden = docs.length > 0;
+  $("docRows").replaceChildren(...docs.map((d) => el("tr", {},
+    el("td", {}, d.filename, d.status === "failed" && d.error
+      ? el("div", {class: "err small"}, `failed at ${d.stage}: ${d.error}`) : null),
+    el("td", {}, statusBadge(d.status)),
+    el("td", {class: "num"}, d.chunk_count), el("td", {class: "num"}, d.page_count ?? "–"),
+    el("td", {class: "num"}, fmtSize(d.size_bytes)), el("td", {class: "small muted"}, fmtDate(d.created_at)),
+    el("td", {}, el("button", {class: "ghost danger", onclick: () => deleteDoc(d)}, "Delete")))));
+}
+async function deleteDoc(d) {
+  if (!confirm(`Delete ${d.filename} and its ${d.chunk_count} chunks from this workspace?`)) return;
+  $("docErr").textContent = "";
+  try { await api(`${wsPath()}/documents/${d.id}`, {method: "DELETE"}); }
+  catch (err) { $("docErr").textContent = err.status === 403 ? "Only editors can delete documents." : err.message; }
+  loadDocs();
+}
+async function uploadFiles(files) {
+  $("docErr").textContent = "";
+  for (const f of files) {
+    $("docErr").replaceChildren(el("span", {class: "muted"}, `indexing ${f.name}…`));
+    const fd = new FormData(); fd.append("file", f);
+    try { await api(`${wsPath()}/documents`, {method: "POST", body: fd}); $("docErr").textContent = ""; }
+    catch (err) { $("docErr").textContent = `${f.name}: ${err.status === 403 ? "only editors can upload" : err.message}`; }
+    await loadDocs();
+  }
+}
+const dz = $("dropzone");
+$("fileInput").addEventListener("change", (e) => { uploadFiles([...e.target.files]); e.target.value = ""; });
+["dragenter", "dragover"].forEach((t) => dz.addEventListener(t, (e) => { e.preventDefault(); dz.classList.add("drag"); }));
+["dragleave", "drop"].forEach((t) => dz.addEventListener(t, (e) => { e.preventDefault(); dz.classList.remove("drag"); }));
+dz.addEventListener("drop", (e) => uploadFiles([...e.dataTransfer.files]));
+
+/* ---------- evaluations ---------- */
+const evPath = () => `${wsPath()}/evaluations`;
+const pct = (v) => v == null ? "–" : Number(v).toFixed(3);
+const metricAt = (m, name, k) => m ? m[`${name}@${k}`] : null;
+
+async function loadDatasets() {
+  let ds;
+  try { ds = await api(`${evPath()}/datasets`); } catch (err) { $("dsErr").textContent = err.message; return; }
+  $("dsEmpty").hidden = ds.length > 0;
+  $("dsRows").replaceChildren(...ds.map((d) => el("tr", {class: `click ${state.dataset?.id === d.id ? "sel" : ""}`,
+    onclick: () => { state.dataset = d; state.run = null; loadDatasets(); loadRuns(); }},
+    el("td", {}, d.name), el("td", {class: "num"}, d.item_count))));
+  $("runsBox").hidden = !state.dataset; $("runDetail").hidden = !state.run;
+}
+$("dsCreate").addEventListener("click", async () => {
+  $("dsErr").textContent = "";
+  let body;
+  try { body = JSON.parse($("dsJson").value); } catch { $("dsErr").textContent = "That is not valid JSON."; return; }
+  try { state.dataset = await api(`${evPath()}/datasets`, {method: "POST", json: body}); $("dsJson").value = "";
+        await loadDatasets(); loadRuns(); }
+  catch (err) { $("dsErr").textContent = err.message; }
+});
+async function loadRuns() {
+  if (!state.dataset) return;
+  $("dsTitle").textContent = state.dataset.name;
+  const runs = await api(`${evPath()}/datasets/${state.dataset.id}/runs`);
+  $("runRows").replaceChildren(...runs.map((r) => {
+    const k = r.config?.top_k ?? 5;
+    return el("tr", {class: `click ${state.run?.id === r.id ? "sel" : ""}`, onclick: () => openRun(r.id)},
+      el("td", {class: "small"}, fmtDate(r.created_at)),
+      el("td", {class: "small muted"}, `${r.config?.mode} · k=${k}${r.config?.rerank ? " · rerank" : ""}${r.config?.generate ? " · answers" : ""}`),
+      el("td", {}, el("span", {class: `badge ${r.status === "completed" ? "ok" : r.status === "failed" ? "bad" : "warn"}`}, r.status)),
+      el("td", {class: "num"}, pct(metricAt(r.metrics, "recall", k))),
+      el("td", {class: "num"}, pct(r.metrics?.mrr)),
+      el("td", {class: "num"}, pct(metricAt(r.metrics, "ndcg", k))));
+  }));
+}
+$("runForm").addEventListener("submit", async (e) => {
+  e.preventDefault(); $("runErr").textContent = ""; $("runBtn").disabled = true;
+  const top_k = Number($("runTopK").value);
+  try {
+    const run = await api(`${evPath()}/datasets/${state.dataset.id}/runs`, {method: "POST", json: {
+      mode: $("runMode").value, top_k, candidate_k: Math.max(top_k, 40),
+      rerank: $("runRerank").checked, generate: $("runGenerate").checked}});
+    await loadRuns(); openRun(run.id);
+  } catch (err) { $("runErr").textContent = err.message; }
+  finally { $("runBtn").disabled = false; }
+});
+async function openRun(id) {
+  const run = await api(`${evPath()}/datasets/${state.dataset.id}/runs/${id}`);
+  state.run = run; $("runDetail").hidden = false; loadRuns();
+  const m = run.metrics || {};
+  $("runMetrics").replaceChildren(...(run.error ? [el("div", {class: "err"}, run.error)] : []),
+    ...Object.entries(m).filter(([k, v]) => typeof v === "number" && !k.endsWith("_n"))
+      .map(([k, v]) => el("div", {class: "stat"}, el("div", {class: "v"}, k === "n" ? v : Number(v).toFixed(3)), el("div", {class: "l"}, k))));
+  const k = run.config?.top_k ?? 5;
+  $("resultRows").replaceChildren(...run.results.map((r) => {
+    const rel = new Set(r.relevant_ids);
+    return el("tr", {},
+      el("td", {}, r.question, r.answer ? el("div", {class: "muted small"}, `answer: ${r.answer}`) : null),
+      el("td", {class: "small muted"}, r.type || ""),
+      el("td", {class: "num"}, pct(r.scores?.[`recall@${k}`])),
+      el("td", {class: "ids"}, `relevant: ${r.relevant_ids.join(", ")}`, el("br"), "retrieved: ",
+        ...r.retrieved_ids.flatMap((id, i) => [i ? ", " : "", el("span", {class: rel.has(id) ? "hit" : ""}, id)])));
+  }));
+}
+
+boot();
+</script>
+</body>
+</html>
