@@ -1,16 +1,18 @@
 """Embedders turn text into vectors for the dense index.
 
-`HashingEmbedder` needs no network or model download: it hashes word unigrams
-and bigrams into a fixed-size vector. It is a weak semantic model, but it is
-deterministic, so tests and offline demos run anywhere. Production uses
-`OpenAIEmbedder` (app/integrations/openai/embedder.py)."""
+`HashingEmbedder` needs no network or model: it hashes character n-grams of
+each word into a fixed-size vector (the "hashed-ngram" baseline in the
+benchmark reports). It matches spelling, not meaning, so it is a lexical-fuzzy
+baseline, not a semantic model, but it is deterministic and runs anywhere,
+which is what tests and offline demos need. Production uses `OpenAIEmbedder`
+(app/integrations/openai/embedder.py)."""
 from __future__ import annotations
 
-import hashlib
 import math
+import zlib
 from typing import Protocol, Sequence
 
-from app.rag.text import content_tokens
+from app.rag.text import tokenize
 
 
 class Embedder(Protocol):
@@ -21,25 +23,32 @@ class Embedder(Protocol):
         ...
 
 
+def normalise(vec: list[float]) -> list[float]:
+    norm = math.sqrt(sum(v * v for v in vec)) or 1.0
+    return [v / norm for v in vec]
+
+
+def hashed_ngram_embed(texts: Sequence[str], dim: int = 2048,
+                       n_range: tuple[int, int] = (3, 5)) -> list[list[float]]:
+    out = []
+    for text in texts:
+        vec = [0.0] * dim
+        for word in tokenize(text):
+            padded = f"#{word}#"
+            for n in range(n_range[0], n_range[1] + 1):
+                for i in range(max(1, len(padded) - n + 1)):
+                    h = zlib.crc32(padded[i:i + n].encode())
+                    vec[h % dim] += 1.0 if (h >> 31) & 1 == 0 else -1.0
+        out.append(normalise(vec))
+    return out
+
+
 class HashingEmbedder:
-    def __init__(self, dim: int = 384):
+    def __init__(self, dim: int = 2048):
         if dim <= 0:
             raise ValueError("dim must be > 0")
         self.dim = dim
-        self.name = f"hashing-{dim}"
-
-    def _bucket(self, feature: str) -> tuple[int, float]:
-        h = int.from_bytes(hashlib.blake2b(feature.encode(), digest_size=8).digest(), "big")
-        return h % self.dim, (1.0 if (h >> 63) & 1 else -1.0)
+        self.name = f"hashed-ngram-{dim}"
 
     def embed(self, texts: Sequence[str]) -> list[list[float]]:
-        out = []
-        for text in texts:
-            vec = [0.0] * self.dim
-            toks = content_tokens(text)
-            for feature in toks + [f"{a} {b}" for a, b in zip(toks, toks[1:])]:
-                i, sign = self._bucket(feature)
-                vec[i] += sign
-            norm = math.sqrt(sum(v * v for v in vec))
-            out.append([v / norm for v in vec] if norm else vec)
-        return out
+        return hashed_ngram_embed(texts, dim=self.dim)

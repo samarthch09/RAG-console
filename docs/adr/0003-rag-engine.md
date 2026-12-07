@@ -36,3 +36,20 @@ rerank, citation validation (unknown + ungrounded dropped), full pipeline
 Live hybrid currently wires dense + rerank; sparse-at-scale needs a persisted
 BM25 index or per-workspace chunk load. Reranking was later measured and changed
 (Jaccard replaced, cross-encoder added): see ADR-0004. Transactional ingestion lifecycle is tracked separately.
+
+## Amendment (M5): live hybrid retrieval, scoped chat, cited streaming
+- **Live hybrid search.** The sparse half is now Postgres full-text search
+  (`PostgresKeywordRetriever`: OR-ed content words, `ts_rank_cd`, a GIN index on
+  `to_tsvector('english', text)`) instead of in-memory BM25, so keyword search
+  covers every uploaded chunk without a second index to keep in sync. The dense
+  half searches the platform's Qdrant collection, where the point id is the chunk
+  id, so RRF fuses the two lists on the same ids.
+- **Chat is scoped to a workspace**: `/organizations/{org}/workspaces/{ws}/chat`.
+  Both retrievers refuse a search without a `workspace_id` filter rather than
+  search everything.
+- **Streaming cites sources.** The streamed answer is plain prose with `[n]`
+  markers that refer to the numbered `sources` event; the `done` event carries the
+  citations parsed from those markers, ignoring numbers that name no source. The
+  earlier streaming path reused the JSON prompt, which would have streamed raw JSON.
+- `GENERATOR=extractive` and `EMBEDDER=hashing` run the whole platform without an
+  API key (quoting answers, lexical-fuzzy vectors), for demos and tests.

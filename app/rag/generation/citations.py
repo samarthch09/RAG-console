@@ -21,6 +21,7 @@ def validate_citations(citations: list[dict], context: list[RetrievedChunk]) -> 
             continue
         enriched = dict(cit)
         enriched.setdefault("document_id", src.metadata.get("document_id"))
+        enriched.setdefault("filename", src.metadata.get("filename"))
         enriched.setdefault("page_number", src.metadata.get("page_number"))
         enriched.setdefault("score", src.score)
         kept.append(enriched)

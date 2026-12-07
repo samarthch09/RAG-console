@@ -72,7 +72,8 @@ def test_pipeline_handles_no_results():
 class _FakeStream:
     def generate_stream(self, question, contexts):
         yield "Esc"
-        yield "alate in 15m"
+        yield "alate in 15m [1]. "
+        yield "Also [7]."   # no source 7: not a citation
 
 
 def test_pipeline_stream_emits_sources_tokens_done():
@@ -83,5 +84,28 @@ def test_pipeline_stream_emits_sources_tokens_done():
     events = list(pipe.stream("How fast to escalate a P1?", top_k=1, mode="sparse"))
     assert events[0]["type"] == "sources"
     assert events[0]["data"]["sources"][0]["chunk_id"] == "c1"
-    assert [e["data"]["text"] for e in events if e["type"] == "token"] == ["Esc", "alate in 15m"]
-    assert events[-1] == {"type": "done", "data": {"evidence_sufficient": True}}
+    assert [e["data"]["text"] for e in events if e["type"] == "token"][:2] == ["Esc", "alate in 15m [1]. "]
+    done = events[-1]
+    assert done["type"] == "done" and done["data"]["evidence_sufficient"] is True
+    assert [(c["n"], c["chunk_id"], c["page_number"]) for c in done["data"]["citations"]] == [(1, "c1", 3)]
+
+
+def test_stream_without_markers_is_not_evidence():
+    from app.rag.pipeline import RagPipeline
+
+    class _NoCite:
+        def generate_stream(self, question, contexts):
+            yield "I think so."
+    docs = [RetrievedChunk("c1", "Escalate a P1 incident within 15 minutes.", 0, {})]
+    pipe = RagPipeline(HybridRetriever(dense=None, sparse=BM25(docs)), _NoCite())
+    done = list(pipe.stream("escalate P1", top_k=1, mode="sparse"))[-1]
+    assert done["data"] == {"evidence_sufficient": False, "citations": []}
+
+
+def test_extractive_stream_cites_what_it_quotes():
+    from app.rag.generation.extractive import ExtractiveAnswerer
+    from app.rag.generation.generator import cited_sources
+    ctx = [RetrievedChunk("a", "Leave is 25 days. Lunch is free.", 1.0, {}),
+           RetrievedChunk("b", "Remote staff get a 500 euro stipend.", 0.5, {})]
+    text = "".join(ExtractiveAnswerer().generate_stream("remote stipend amount", ctx))
+    assert "500 euro stipend" in text and [c["chunk_id"] for c in cited_sources(text, ctx)] == ["b"]

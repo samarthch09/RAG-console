@@ -10,34 +10,15 @@
 """
 from __future__ import annotations
 
-import math
-import zlib
 from typing import Callable, Sequence
 
-from app.rag.text import SENTENCE_RE as _SENTENCE_RE
-from app.rag.text import content_tokens as _content_tokens, tokenize as _tokens
+from app.rag.embedding import hashed_ngram_embed, normalise as _normalise
+from app.rag.generation.extractive import ExtractiveAnswerer
 from app.rag.types import RetrievedChunk
 
 EmbedFn = Callable[[Sequence[str]], list[list[float]]]
 
-
-def _normalise(vec: list[float]) -> list[float]:
-    norm = math.sqrt(sum(v * v for v in vec)) or 1.0
-    return [v / norm for v in vec]
-
-
-def hashed_ngram_embed(texts: Sequence[str], dim: int = 2048, n_range: tuple[int, int] = (3, 5)) -> list[list[float]]:
-    out = []
-    for text in texts:
-        vec = [0.0] * dim
-        for word in _tokens(text):
-            padded = f"#{word}#"
-            for n in range(n_range[0], n_range[1] + 1):
-                for i in range(max(1, len(padded) - n + 1)):
-                    h = zlib.crc32(padded[i:i + n].encode())
-                    vec[h % dim] += 1.0 if (h >> 31) & 1 == 0 else -1.0
-        out.append(_normalise(vec))
-    return out
+__all__ = ["EMBEDDERS", "ExtractiveAnswerer", "VectorRetriever", "hashed_ngram_embed", "openai_embed"]
 
 
 def openai_embed(texts: Sequence[str]) -> list[list[float]]:  # pragma: no cover - network
@@ -70,26 +51,3 @@ class VectorRetriever:
         scored.sort(key=lambda x: x[0], reverse=True)
         return [RetrievedChunk(id=c.id, text=c.text, score=s, metadata=dict(c.metadata))
                 for s, c in scored[:top_k]]
-
-
-class ExtractiveAnswerer:
-    def __init__(self, max_sentences: int = 2):
-        self.max_sentences = max_sentences
-
-    def generate(self, question: str, contexts: list[RetrievedChunk]) -> dict:
-        q = set(_content_tokens(question))
-        picked: list[tuple[str, str]] = []
-        for ctx in contexts[: self.max_sentences]:
-            best, best_score = None, 0.0
-            for sent in _SENTENCE_RE.split(ctx.text):
-                toks = set(_content_tokens(sent))
-                score = len(q & toks) / (len(toks) or 1)
-                if score > best_score:
-                    best, best_score = sent.strip(), score
-            if best:
-                picked.append((ctx.id, best))
-        return {
-            "answer": " ".join(s for _, s in picked),
-            "citations": [{"chunk_id": cid, "snippet": s[:80]} for cid, s in picked],
-            "usage": {"model": "extractive-baseline"},
-        }

@@ -4,7 +4,9 @@ from __future__ import annotations
 import json
 
 from app.core.config import get_settings
-from app.rag.generation.generator import SYSTEM_PROMPT, build_context_block
+from app.rag.generation.generator import (
+    STREAM_SYSTEM_PROMPT, SYSTEM_PROMPT, build_context_block, build_numbered_context,
+)
 from app.rag.types import RetrievedChunk
 
 _JSON_INSTRUCTION = (
@@ -46,7 +48,10 @@ class OpenAIAnswerer:
     def generate_stream(self, question: str, contexts: list[RetrievedChunk]):
         stream = self._client().chat.completions.create(
             model=self._settings.chat_model, temperature=0.2, stream=True,
-            messages=self._messages(question, contexts),
+            # Plain prose with [n] markers: the JSON prompt would stream raw JSON to the user.
+            messages=[{"role": "system", "content": STREAM_SYSTEM_PROMPT},
+                      {"role": "user", "content": f"Sources:\n{build_numbered_context(contexts)}"
+                                                  f"\n\nQuestion: {question}"}],
         )
         for chunk in stream:
             delta = chunk.choices[0].delta.content

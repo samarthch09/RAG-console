@@ -55,9 +55,9 @@ def _h(tok):
 
 @pytest.fixture
 def store():
-    s = QdrantChunkStore(QdrantClient(":memory:"), "test_chunks", 384)
+    s = QdrantChunkStore(QdrantClient(":memory:"), "test_chunks", 256)
     app.dependency_overrides[get_chunk_store] = lambda: s
-    app.dependency_overrides[get_embedder] = lambda: HashingEmbedder(384)
+    app.dependency_overrides[get_embedder] = lambda: HashingEmbedder(256)
     yield s
     app.dependency_overrides.pop(get_chunk_store, None)
     app.dependency_overrides.pop(get_embedder, None)
@@ -98,7 +98,7 @@ def test_upload_markdown_indexes_chunks_in_both_stores(client, tenant, store, Se
     assert n_rows == 2 and job.status.value == "succeeded"
     assert store.count(uuid.UUID(doc["id"])) == 2
 
-    hits = store.search(HashingEmbedder(384).embed(["home office stipend"])[0], 2,
+    hits = store.search(HashingEmbedder(256).embed(["home office stipend"])[0], 2,
                         {"workspace_id": tenant["ws"]})
     assert hits[0].metadata["section_title"] == "Remote work"
     assert hits[0].metadata["document_id"] == doc["id"]
@@ -113,7 +113,7 @@ def test_upload_pdf_keeps_page_numbers(client, tenant, store):
     assert r.status_code == 201, r.text
     doc = r.json()["data"]
     assert doc["page_count"] == 2 and doc["chunk_count"] == 2
-    hits = store.search(HashingEmbedder(384).embed(["laptops replaced"])[0], 1, {"workspace_id": tenant["ws"]})
+    hits = store.search(HashingEmbedder(256).embed(["laptops replaced"])[0], 1, {"workspace_id": tenant["ws"]})
     assert hits[0].metadata["page_number"] == 2
 
 
@@ -164,7 +164,7 @@ def test_embedding_failure_marks_failed_and_retry_succeeds(client, tenant, store
     assert store.count() == 0
 
     # The same file can be uploaded again once the provider is back.
-    app.dependency_overrides[get_embedder] = lambda: HashingEmbedder(384)
+    app.dependency_overrides[get_embedder] = lambda: HashingEmbedder(256)
     r = _upload(client, tenant)
     assert r.status_code == 201 and r.json()["data"]["status"] == "indexed"
     assert len(client.get(tenant["base"], headers=_h(tenant["tok"])).json()["data"]) == 1
@@ -255,4 +255,4 @@ def test_viewer_cannot_upload_and_other_tenants_see_nothing(client, tenant, add_
 
 def test_store_refuses_unscoped_search(store):
     with pytest.raises(ValueError):
-        store.search([0.0] * 384, 5, {})
+        store.search([0.0] * 256, 5, {})

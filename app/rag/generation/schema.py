@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 class Citation(BaseModel):
     chunk_id: str
     document_id: str | None = None
+    filename: str | None = None
     page_number: int | None = None
     snippet: str | None = None
     score: float | None = None

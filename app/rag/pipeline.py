@@ -4,7 +4,7 @@ from __future__ import annotations
 import time
 
 from app.rag.generation.citations import validate_citations
-from app.rag.generation.generator import LLMAnswerer
+from app.rag.generation.generator import LLMAnswerer, cited_sources
 from app.rag.generation.schema import AnswerResult, Citation, RetrievalMeta, Usage
 from app.rag.reranking.base import Reranker
 from app.rag.retrieval.base import HybridRetriever
@@ -68,13 +68,18 @@ class RagPipeline:
                                              mode=mode, filters=filters)
         yield {"type": "sources", "data": {
             "mode": mode, "reranked": reranked,
-            "sources": [{"chunk_id": c.id, "document_id": c.metadata.get("document_id"),
-                         "page_number": c.metadata.get("page_number"), "score": c.score}
-                        for c in candidates],
+            "sources": [{"n": n, "chunk_id": c.id, "document_id": c.metadata.get("document_id"),
+                         "filename": c.metadata.get("filename"), "page_number": c.metadata.get("page_number"),
+                         "section_title": c.metadata.get("section_title"), "score": c.score,
+                         "text": c.text}
+                        for n, c in enumerate(candidates, 1)],
         }}
         if not candidates:
-            yield {"type": "done", "data": {"evidence_sufficient": False}}
+            yield {"type": "done", "data": {"evidence_sufficient": False, "citations": []}}
             return
+        parts: list[str] = []
         for fragment in self.generator.generate_stream(question, candidates):
+            parts.append(fragment)
             yield {"type": "token", "data": {"text": fragment}}
-        yield {"type": "done", "data": {"evidence_sufficient": True}}
+        citations = cited_sources("".join(parts), candidates)
+        yield {"type": "done", "data": {"evidence_sufficient": bool(citations), "citations": citations}}

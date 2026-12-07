@@ -186,8 +186,10 @@ Every response uses one envelope: `{"data": ...}` on success,
 | `GET` | `/auth/me` | signed in |
 | `GET` | `/organizations` | signed in; only the caller's organisations |
 | `GET` / `POST` | `/organizations/{org}/workspaces` | member / editor |
-| `POST` | `/chat` | signed in; grounded answer with citations and retrieval metadata |
-| `POST` | `/chat/stream` | signed in; SSE events `sources`, `token`…, `done` |
+| `GET` / `POST` | `/organizations/{org}/workspaces/{ws}/documents` | member / editor; upload is multipart PDF, TXT or MD |
+| `GET` / `DELETE` | `…/documents/{doc}` | member / editor; status, chunk count, and the failure stage and error if any |
+| `POST` | `/organizations/{org}/workspaces/{ws}/chat` | member; grounded answer with citations, searching only this workspace |
+| `POST` | `…/chat/stream` | member; SSE events `sources`, `token`…, `done` (with citations parsed from `[n]` markers) |
 | `GET` / `POST` | `/organizations/{org}/workspaces/{ws}/evaluations/datasets` | member / editor |
 | `GET` / `POST` | `…/datasets/{dataset}/runs` | member / editor; a run scores retrieval (and answers if `generate`) |
 | `GET` | `…/datasets/{dataset}/runs/{run}` | member; summary plus one result per question |
@@ -197,7 +199,10 @@ Every response uses one envelope: `{"data": ...}` on success,
 curl -s -X POST localhost:8001/api/v1/auth/register -H 'Content-Type: application/json' \
   -d '{"email":"ada@example.com","password":"a-long-password","full_name":"Ada","organization_name":"Acme"}'
 
-curl -s -X POST localhost:8001/api/v1/chat -H "Authorization: Bearer $TOKEN" \
+WS=localhost:8001/api/v1/organizations/$ORG/workspaces/$WORKSPACE
+curl -s -X POST $WS/documents -H "Authorization: Bearer $TOKEN" -F file=@handbook.pdf
+
+curl -s -X POST $WS/chat -H "Authorization: Bearer $TOKEN" \
   -H 'Content-Type: application/json' -d '{"question":"How fast must a SEV1 be escalated?","top_k":5}'
 ```
 
@@ -295,12 +300,13 @@ Each major decision is recorded with its context, the alternatives and how it wa
 
 ## Known Limitations
 
-- **Ingestion is not yet on the platform API.** Documents are still indexed through the
-  console, whose chunks carry no `workspace_id`; workspace-scoped evaluation runs
-  therefore return nothing against the live index until ingestion moves over.
-- **`/chat` is not yet scoped to a workspace**: it searches the whole collection.
-- **Live retrieval is dense-only.** BM25 runs in-memory in the benchmark; the live
-  pipeline needs a persisted sparse index first.
+- **Ingestion runs inside the upload request.** Large PDFs hold the request open; a
+  retry-safe background worker is planned (M8). If Qdrant fails during cleanup of a
+  failed upload, the job error records it, but nothing sweeps those vectors yet.
+- **Evaluation items name relevant chunks by chunk id.** Against uploaded documents
+  those are UUIDs, so building a dataset for your own corpus means looking ids up.
+- **The console (`/api`) and the platform (`/api/v1`) have separate indexes.** Documents
+  uploaded to one are not searchable from the other.
 - **Evaluation runs execute inside the request**, which is fine for small datasets;
   large ones should move to the job queue.
 - **Answer-quality metrics** in the offline benchmark use an extractive baseline;

@@ -140,3 +140,8 @@ regression floor on the shipped benchmark (hybrid recall@5 >= 0.90 and >= each
 single retriever), and API tests for the full create → run → drill-down flow,
 duplicate names (409), invalid payloads (422), viewer read-only (403), cross-tenant
 isolation (404), and failed-run recording.
+
+## Amendment (M5)
+Uploaded chunks now carry `workspace_id`, and `/chat` is scoped to a workspace, so
+API runs score the same hybrid pipeline users query. Items still name relevant
+chunks by id; for uploaded documents those are chunk UUIDs.

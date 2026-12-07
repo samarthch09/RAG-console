@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     # Platform collection (the legacy console uses "docs"). One point per chunk.
     qdrant_collection: str = "index_chunks"
     chat_model: str = "gpt-4o-mini"
+    # openai | extractive (extractive: offline, quotes the best sentence; no LLM)
+    generator: Literal["openai", "extractive"] = "openai"
 
     # --- uploads / retrieval ---
     max_upload_mb: int = 25
