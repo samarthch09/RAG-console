@@ -22,3 +22,25 @@ def _build_pipeline() -> RagPipeline:
 
 def get_pipeline() -> RagPipeline:
     return _build_pipeline()
+
+
+@lru_cache
+def get_embedder():
+    from app.core.config import get_settings
+    settings = get_settings()
+    if settings.embedder == "hashing":
+        from app.rag.embedding import HashingEmbedder
+        return HashingEmbedder()
+    from app.integrations.openai.embedder import OpenAIEmbedder
+    return OpenAIEmbedder()
+
+
+@lru_cache
+def get_chunk_store():
+    from qdrant_client import QdrantClient
+
+    from app.core.config import get_settings
+    from app.integrations.qdrant.chunk_store import QdrantChunkStore
+    settings = get_settings()
+    client = QdrantClient(url=settings.qdrant_url, api_key=settings.qdrant_api_key, timeout=30)
+    return QdrantChunkStore(client, settings.qdrant_collection, get_embedder().dim)

@@ -39,8 +39,12 @@ class Settings(BaseSettings):
 
     # --- AI ---
     openai_api_key: str | None = None
+    # openai | hashing (hashing: offline, deterministic, weak; for dev and tests)
+    embedder: Literal["openai", "hashing"] = "openai"
     embed_model: str = "text-embedding-3-large"
     embed_dim: int = 3072
+    # Platform collection (the legacy console uses "docs"). One point per chunk.
+    qdrant_collection: str = "index_chunks"
     chat_model: str = "gpt-4o-mini"
 
     # --- uploads / retrieval ---
