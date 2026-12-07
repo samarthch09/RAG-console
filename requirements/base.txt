@@ -17,6 +17,7 @@ inngest
 llama-index-core
 llama-index-readers-file
 qdrant-client>=1.10        # query_points API (search() was removed)
+pypdf>=4                   # PDF text extraction for uploads
 openai
 python-dotenv
 email-validator

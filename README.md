@@ -122,7 +122,8 @@ cp .env.example .env          # set OPENAI_API_KEY
 docker compose up --build
 ```
 
-- Platform API: http://localhost:8001/docs (migrations run on start-up)
+- Platform web UI: http://localhost:8001 (sign up, create a workspace, upload, ask)
+- Platform API docs: http://localhost:8001/docs (migrations run on start-up)
 - Console: http://localhost:8000
 
 ### Local
@@ -134,8 +135,12 @@ cp .env.example .env          # set OPENAI_API_KEY and DATABASE_URL / SYNC_DATAB
 
 docker run -p 6333:6333 qdrant/qdrant           # vector store
 alembic upgrade head                            # create the schema in Postgres
-uvicorn app.main:app --port 8001 --reload       # platform API
+uvicorn app.main:app --port 8001 --reload       # platform API + web UI at /
 ```
+
+No OpenAI key? `EMBEDDER=hashing GENERATOR=extractive` runs the whole platform
+offline: lexical-fuzzy vectors and answers that quote the best-matching sentence.
+Good enough to see every part working, not to judge answer quality.
 
 The console additionally needs the Inngest dev server:
 
@@ -158,10 +163,13 @@ All configuration is read from environment variables; [.env.example](.env.exampl
 | `JWT_SECRET` | platform | Token signing key; must be ≥ 32 bytes outside development (start-up fails otherwise) | dev-only value |
 | `DATABASE_URL` | platform | Async SQLAlchemy URL (`postgresql+asyncpg://…`) | local Postgres |
 | `SYNC_DATABASE_URL` | platform | Sync URL used by Alembic (`postgresql+psycopg://…`) | local Postgres |
+| `EMBEDDER` | platform | `openai` or `hashing` (offline, deterministic, weak) | `openai` |
+| `GENERATOR` | platform | `openai` or `extractive` (offline, quotes sentences) | `openai` |
+| `QDRANT_COLLECTION` | platform | Collection for uploaded chunks; its vector size must match the embedder | `index_chunks` |
 | `RERANKER` | platform | `none`, `lexical` or `cross-encoder` | `lexical` |
 | `RERANK_CANDIDATE_K` | platform | How many retrieved chunks the reranker scores | `10` |
 | `CORS_ORIGINS` | platform | Comma-separated allowed origins | `*` |
-| `MAX_UPLOAD_MB` | console | Upload size limit | `25` |
+| `MAX_UPLOAD_MB` | both | Upload size limit | `25` |
 | `INNGEST_SIGNING_KEY` / `INNGEST_EVENT_KEY` | console | Set only in production (Inngest Cloud) | unset |
 
 The cross-encoder needs `pip install -r requirements/rerank.txt` (pulls in PyTorch);
@@ -248,14 +256,16 @@ Full output: [docs/eval/results.md](docs/eval/results.md) and
 
 ```
 app/
-├── api/v1/            routes (auth, organizations, chat, evaluations), dependencies, providers
+├── api/v1/            routes (auth, organizations, documents, chat, evaluations), dependencies, providers
 ├── core/              config, security (hashing, JWT), logging, errors, response envelope
 ├── db/  models/       async SQLAlchemy session, 12-table data model
-├── migrations/        Alembic (initial schema verified on PostgreSQL 16)
-├── rag/               chunking, retrieval (BM25, RRF, hybrid), reranking, generation, pipeline
+├── migrations/        Alembic (verified on PostgreSQL 16, round-tripped in CI)
+├── ingestion/         text extraction (PDF pages, Markdown sections) and chunking for uploads
+├── rag/               chunking, embedding, retrieval (Postgres full-text, BM25, RRF, hybrid), reranking, generation, pipeline
 ├── evaluation/        metrics, runner, offline baselines, benchmark CLI
 ├── integrations/      OpenAI, Qdrant and cross-encoder adapters (lazy imports)
-└── services/ repositories/
+├── services/ repositories/
+└── web/               the platform web UI (one static page, served at /)
 benchmarks/halcyon-handbook/   labelled benchmark (corpus + questions)
 docs/adr/                      architecture decision records
 docs/eval/                     benchmark results
@@ -276,6 +286,17 @@ The suite runs with no network and no API keys: an in-memory SQLite database for
 API, qdrant-client's in-memory engine for the vector-store adapters, and offline
 baselines for retrieval. It includes a regression floor on the benchmark (hybrid must
 reach recall@5 ≥ 0.90 and reranking must not do worse than plain hybrid).
+
+Keyword search runs in Postgres, so its tests need a real database at `alembic upgrade head`;
+they are skipped unless one is given:
+
+```bash
+INDEX_TEST_DATABASE_URL=postgresql+psycopg://index:index@localhost:5432/index_test python -m pytest -q
+```
+
+[CI](.github/workflows/ci.yml) runs on every push and pull request: it starts Postgres 16,
+applies, rolls back and re-applies the migrations, checks they match the models
+(`alembic check`), then runs the whole suite including the Postgres tests.
 
 One test runs the real cross-encoder model and is opt-in, because it downloads it:
 
