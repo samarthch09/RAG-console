@@ -16,11 +16,19 @@ if config.config_file_name is not None:
 config.set_main_option("sqlalchemy.url", get_settings().sync_database_url)
 target_metadata = Base.metadata
 
+# Indexes that live only in migrations (expression indexes the ORM cannot
+# describe). Autogenerate must not offer to drop them.
+MIGRATION_ONLY_INDEXES = {"ix_chunks_text_fts"}
+
+
+def include_object(obj, name, type_, reflected, compare_to):
+    return not (type_ == "index" and reflected and name in MIGRATION_ONLY_INDEXES)
+
 
 def run_migrations_offline() -> None:
     context.configure(
         url=config.get_main_option("sqlalchemy.url"),
-        target_metadata=target_metadata, literal_binds=True, compare_type=True,
+        target_metadata=target_metadata, literal_binds=True, compare_type=True, include_object=include_object,
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -32,7 +40,10 @@ def run_migrations_online() -> None:
         prefix="sqlalchemy.", poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata, compare_type=True)
+        context.configure(
+            connection=connection, target_metadata=target_metadata,
+            compare_type=True, include_object=include_object,
+        )
         with context.begin_transaction():
             context.run_migrations()
 

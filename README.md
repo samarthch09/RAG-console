@@ -42,7 +42,7 @@ Two applications share one codebase:
 |---|---|---|
 | Purpose | Multi-tenant RAG platform | Single-user PDF upload and Q&A with a web UI |
 | Port | `8001` | `8000` |
-| State | PostgreSQL (20 tables, Alembic) + Qdrant | Qdrant |
+| State | PostgreSQL (12 tables, Alembic) + Qdrant | Qdrant |
 | Auth | JWT access/refresh, rotation, revocation, RBAC | none |
 | Retrieval | Hybrid BM25 + dense + RRF, reranking, citation validation | Dense cosine |
 | Work queue | synchronous (evaluation runs) | Inngest durable steps |
@@ -245,7 +245,7 @@ Full output: [docs/eval/results.md](docs/eval/results.md) and
 app/
 ├── api/v1/            routes (auth, organizations, chat, evaluations), dependencies, providers
 ├── core/              config, security (hashing, JWT), logging, errors, response envelope
-├── db/  models/       async SQLAlchemy session, 20-table data model
+├── db/  models/       async SQLAlchemy session, 12-table data model
 ├── migrations/        Alembic (initial schema verified on PostgreSQL 16)
 ├── rag/               chunking, retrieval (BM25, RRF, hybrid), reranking, generation, pipeline
 ├── evaluation/        metrics, runner, offline baselines, benchmark CLI

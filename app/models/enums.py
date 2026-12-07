@@ -26,12 +26,6 @@ class JobStatus(str, enum.Enum):
     CANCELLED = "cancelled"
 
 
-class MessageRole(str, enum.Enum):
-    USER = "user"
-    ASSISTANT = "assistant"
-    SYSTEM = "system"
-
-
 class EvalRunStatus(str, enum.Enum):
     PENDING = "pending"
     RUNNING = "running"

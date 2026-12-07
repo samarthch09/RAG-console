@@ -4,20 +4,19 @@ from sqlalchemy import create_engine, inspect
 from sqlalchemy.orm import Session
 
 from app.models import (
-    Base, User, Organization, Membership, Workspace, KnowledgeBase, Document,
+    Base, Chunk, Document, Membership, Organization, User, Workspace,
 )
 from app.models.enums import Role, DocumentStatus
 
 EXPECTED_TABLES = {
-    "users", "organizations", "memberships", "workspaces", "knowledge_bases",
-    "documents", "document_versions", "chunks", "conversations", "messages",
-    "citations", "query_history", "ingestion_jobs", "api_usage", "audit_events",
-    "evaluation_datasets", "evaluation_items", "evaluation_runs",
+    "users", "organizations", "memberships", "workspaces", "refresh_tokens",
+    "documents", "chunks", "ingestion_jobs",
+    "evaluation_datasets", "evaluation_items", "evaluation_runs", "evaluation_results",
 }
 
 
-def test_metadata_has_all_tables():
-    assert EXPECTED_TABLES.issubset(set(Base.metadata.tables.keys()))
+def test_metadata_has_exactly_the_used_tables():
+    assert set(Base.metadata.tables.keys()) == EXPECTED_TABLES
 
 
 def test_create_all_and_roundtrip():
@@ -35,14 +34,11 @@ def test_create_all_and_roundtrip():
         ws = Workspace(organization_id=org.id, name="Default", slug="default")
         s.add(ws)
         s.flush()
-        kb = KnowledgeBase(workspace_id=ws.id, name="Handbooks")
-        s.add(kb)
-        s.flush()
-        doc = Document(
-            knowledge_base_id=kb.id, workspace_id=ws.id, filename="h.pdf",
-            content_hash="abc123", status=DocumentStatus.INDEXED, created_by=user.id,
-        )
+        doc = Document(workspace_id=ws.id, filename="h.pdf", content_hash="abc123",
+                       status=DocumentStatus.INDEXED, created_by=user.id)
         s.add(doc)
+        s.flush()
+        s.add(Chunk(document_id=doc.id, workspace_id=ws.id, chunk_index=0, text="hello"))
         s.commit()
 
         got = s.get(User, user.id)
@@ -50,3 +46,4 @@ def test_create_all_and_roundtrip():
         assert len(got.memberships) == 1
         assert got.memberships[0].role is Role.OWNER
         assert s.get(Document, doc.id).status is DocumentStatus.INDEXED
+        assert s.query(Chunk).filter_by(document_id=doc.id).one().text == "hello"

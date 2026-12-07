@@ -31,3 +31,12 @@ auditable history, and evaluation records that a vector DB cannot model.
   was generated against PostgreSQL 16 and verified with an upgrade → downgrade →
   upgrade round trip and `alembic check` (no drift from the models). Its downgrade
   also drops the Postgres enum types, which autogenerate omits.
+
+## Amendment (M5): slimmer schema
+The first schema had 20 tables, 8 of which nothing read or wrote
+(knowledge bases, document versions, conversations, messages, citations,
+query history, API usage, audit events). Migration `46a52c895b80` drops them.
+Documents belong straight to a workspace, and `chunks.workspace_id` is
+stored on each chunk so keyword search can filter by tenant without a join.
+The Qdrant point id is the chunk id, so `chunks.vector_id` is gone too.
+Tables come back when a feature needs them, not before.
