@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 from typing import Literal
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -29,6 +30,10 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     access_token_ttl_minutes: int = 30
     refresh_token_ttl_days: int = 14
+
+    # Public deployments close sign-up so strangers cannot spend the OpenAI budget;
+    # accounts are then added with scripts/add_member.py.
+    registration_open: bool = True
 
     # --- datastores ---
     database_url: str = "postgresql+asyncpg://index:index@localhost:5432/index"
@@ -68,12 +73,38 @@ class Settings(BaseSettings):
                                  f"when ENVIRONMENT={self.environment!r}")
         return self
 
+    @model_validator(mode="after")
+    def _derive_database_urls(self):
+        # One plain DATABASE_URL is enough: both driver-specific URLs are derived from it.
+        plain = self.database_url
+        if plain.startswith(("postgres://", "postgresql://")):
+            self.database_url = _with_driver(plain, "asyncpg", asyncpg=True)
+            if "sync_database_url" not in self.model_fields_set:
+                self.sync_database_url = _with_driver(plain, "psycopg", asyncpg=False)
+        return self
+
+    @field_validator("jwt_secret", mode="before")
+    @classmethod
+    def _blank_secret_is_unset(cls, v):
+        # `JWT_SECRET=` copied from .env.example means "not set", not "sign with an empty key".
+        return DEV_JWT_SECRET if v is None or not str(v).strip() else v
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _split_csv(cls, v):
         if isinstance(v, str) and not v.strip().startswith("["):
             return [o.strip() for o in v.split(",") if o.strip()]
         return v
+
+
+def _with_driver(url: str, driver: str, *, asyncpg: bool) -> str:
+    """Rewrite a plain postgres:// URL (as Neon, Render or Heroku hand out) for one driver.
+    asyncpg spells TLS `ssl=` instead of `sslmode=` and rejects libpq-only options."""
+    parts = urlsplit(url)
+    query = parse_qsl(parts.query, keep_blank_values=True)
+    if asyncpg:
+        query = [("ssl", v) if k == "sslmode" else (k, v) for k, v in query if k != "channel_binding"]
+    return urlunsplit((f"postgresql+{driver}", parts.netloc, parts.path, urlencode(query), parts.fragment))
 
 
 @lru_cache

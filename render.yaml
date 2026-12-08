@@ -1,0 +1,28 @@
+# Render blueprint for the Index platform (web UI + API). Postgres runs on Neon and
+# vectors on Qdrant Cloud, both free tiers; see docs/deploy.md for the steps.
+services:
+  - type: web
+    name: index-platform
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    dockerCommand: scripts/start-platform.sh   # migrate, then serve on $PORT
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: JWT_SECRET
+        generateValue: true          # random, generated once by Render
+      - key: REGISTRATION_OPEN       # open it only while you set up your own account
+        value: "false"
+      - key: RERANKER
+        value: lexical               # the cross-encoder needs PyTorch, too big for 512 MB
+      - key: DATABASE_URL            # Neon connection string, pasted as-is
+        sync: false
+      - key: QDRANT_URL              # https://<cluster>.cloud.qdrant.io:6333
+        sync: false
+      - key: QDRANT_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false

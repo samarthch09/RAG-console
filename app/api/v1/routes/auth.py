@@ -5,6 +5,8 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import get_current_user
+from app.core.config import get_settings
+from app.core.exceptions import ForbiddenError
 from app.core.responses import ok
 from app.db.session import get_db
 from app.models import User
@@ -24,6 +26,8 @@ def _user_out(u: User) -> dict:
 
 @router.post("/register", status_code=201)
 async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)):
+    if not get_settings().registration_open:
+        raise ForbiddenError("Sign-up is closed on this deployment.")
     user, access, refresh = await auth_service.register(
         db, email=body.email, password=body.password,
         full_name=body.full_name, organization_name=body.organization_name,

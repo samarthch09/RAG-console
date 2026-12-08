@@ -65,3 +65,11 @@ def test_web_ui_is_served_at_root(client):
     r = client.get("/")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/html")
     assert "/api/v1" in r.text and "Knowledge platform" in r.text
+
+
+def test_registration_can_be_closed(client, monkeypatch):
+    from app.core.config import get_settings
+    monkeypatch.setattr(get_settings(), "registration_open", False)
+    r = client.post("/api/v1/auth/register", json={"email": "x@index.io", "password": "supersecret",
+                                                   "organization_name": "X"})
+    assert r.status_code == 403 and "closed" in r.json()["error"]["message"]
