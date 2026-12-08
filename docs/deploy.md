@@ -1,12 +1,18 @@
 # Deploying Index
 
 The platform runs as one Docker service on Render, with Postgres on Neon and vectors
-on Qdrant Cloud, and embeddings and answers come from Google's Gemini API. All four have
-free tiers, so the demo costs nothing to run.
+on Qdrant Cloud. Embeddings come from Cohere and answers from Google's Gemini API.
+All five have free tiers, so the demo costs nothing to run.
 
 You create the accounts and paste in the secrets. Nothing secret goes in the repo.
 
-## 1. Gemini
+## 1. Cohere and Gemini
+
+**Cohere (embeddings).** At [dashboard.cohere.com](https://dashboard.cohere.com), sign
+up and copy the trial API key. Trial keys are free and embed 2,000 texts a minute, so
+the Kubernetes docs (about 3,100 chunks) load in minutes.
+
+**Gemini (answers).**
 
 In [Google AI Studio](https://aistudio.google.com), click *Get API key* and create one.
 No card is needed. The free tier is rate limited rather than billed: if the demo gets
@@ -14,11 +20,9 @@ busy, requests are refused, not charged. Two things to know:
 
 - Google may use what you send on the free tier to improve its products, so only
   upload public documents (the Kubernetes docs are).
-- The free tier embeds **1,000 chunks a day** (each chunk is one request, even in a
-  batch). The Kubernetes docs are about 3,100 chunks, so loading them takes four days:
-  run the loader once a day and it skips what is already indexed and retries what
-  failed. When the day's quota is gone, uploads fail at once with the time until it
-  resets. Short per-minute limits are retried automatically.
+- Gemini can embed too (`EMBEDDER=gemini`), but its free tier embeds only 1,000
+  texts a day, so a corpus this size would take four days. That is why embeddings
+  come from Cohere.
 
 ## 2. Postgres on Neon
 
@@ -34,12 +38,12 @@ Paste it unchanged: the app derives the asyncpg and psycopg URLs from it.
 
 Create a free cluster in the same region, then copy its URL
 (`https://<id>.<region>.cloud.qdrant.io:6333`) and create an API key for it.
-The app creates the `index_chunks_gemini768` collection and its payload indexes on first upload.
+The app creates the `index_chunks_cohere1024` collection and its payload indexes on first upload.
 
 ## 4. Render
 
 1. *New → Blueprint*, and pick this repository. Render reads [render.yaml](../render.yaml).
-2. Fill in `DATABASE_URL`, `QDRANT_URL`, `QDRANT_API_KEY` and `GEMINI_API_KEY`.
+2. Fill in `DATABASE_URL`, `QDRANT_URL`, `QDRANT_API_KEY`, `COHERE_API_KEY` and `GEMINI_API_KEY`.
    `JWT_SECRET` is generated for you.
 3. Deploy. The start script applies the migrations, then serves on `$PORT`.
    The service is up when `https://<name>.onrender.com/api/v1/health` returns `ok`.

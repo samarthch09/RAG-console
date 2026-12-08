@@ -156,7 +156,7 @@ compare configurations and catch regressions, not as claims about other corpora.
 ### Docker
 
 ```bash
-echo "GEMINI_API_KEY=..." > .env          # free key from aistudio.google.com; or EMBEDDER=hashing GENERATOR=extractive
+cp .env.example .env    # add free COHERE_API_KEY and GEMINI_API_KEY; or EMBEDDER=hashing GENERATOR=extractive
 docker compose up --build postgres qdrant api-v2
 python scripts/smoke.py http://localhost:8001   # end-to-end check: upload, ask, isolation, delete
 ```
@@ -171,7 +171,7 @@ python scripts/smoke.py http://localhost:8001   # end-to-end check: upload, ask,
 ```bash
 python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements/dev.txt
-cp .env.example .env          # set GEMINI_API_KEY and DATABASE_URL
+cp .env.example .env          # set COHERE_API_KEY, GEMINI_API_KEY and DATABASE_URL
 
 docker run -p 6333:6333 qdrant/qdrant           # vector store
 alembic upgrade head                            # create the schema in Postgres
@@ -197,7 +197,8 @@ All configuration is read from environment variables; [.env.example](.env.exampl
 
 | Variable | Used by | Purpose | Default |
 |---|---|---|---|
-| `GEMINI_API_KEY` | platform | Embeddings and answers with the default `gemini` settings (free key from Google AI Studio) | required for `gemini` |
+| `COHERE_API_KEY` | platform | Embeddings with the default `EMBEDDER=cohere` (free trial key) | required for `cohere` |
+| `GEMINI_API_KEY` | platform | Answers with the default `GENERATOR=gemini` (free key from Google AI Studio) | required for `gemini` |
 | `OPENAI_API_KEY` | both | The console, and the platform with `EMBEDDER`/`GENERATOR=openai` | unset |
 | `QDRANT_URL` / `QDRANT_API_KEY` | both | Vector store | `http://localhost:6333` |
 | `ENVIRONMENT` | platform | `development`, `test` or a deployed name | `development` |
@@ -205,8 +206,9 @@ All configuration is read from environment variables; [.env.example](.env.exampl
 | `DATABASE_URL` | platform | Postgres URL. A plain `postgresql://…` (as Neon gives you) is fine: the driver-specific URLs are derived from it | local Postgres |
 | `SYNC_DATABASE_URL` | platform | Only to override the derived sync URL (Alembic, keyword search) | derived |
 | `REGISTRATION_OPEN` | platform | `false` closes sign-up; add accounts with `scripts/add_member.py` | `true` |
-| `EMBEDDER` | platform | `gemini`, `openai` or `hashing` (offline, deterministic, weak) | `gemini` |
+| `EMBEDDER` | platform | `cohere`, `gemini`, `openai` or `hashing` (offline, deterministic, weak) | `cohere` |
 | `GENERATOR` | platform | `gemini`, `openai` or `extractive` (offline, quotes sentences) | `gemini` |
+| `COHERE_EMBED_MODEL` / `COHERE_EMBED_DIM` | platform | Cohere embedding model and vector size (256, 512, 1024 or 1536) | `embed-v4.0` / `1024` |
 | `GEMINI_EMBED_MODEL` / `GEMINI_EMBED_DIM` | platform | Gemini embedding model and vector size (768, 1536 or 3072) | `gemini-embedding-001` / `768` |
 | `GEMINI_EMBED_BATCH` | platform | Passages per embedding request; small keeps under free-tier limits | `16` |
 | `GEMINI_CHAT_MODEL` | platform | Gemini model for answers | `gemini-3.5-flash-lite` |
@@ -339,7 +341,7 @@ app/
 ├── ingestion/         text extraction (PDF pages, Markdown sections) and chunking for uploads
 ├── rag/               chunking, embedding, retrieval (Postgres full-text, BM25, RRF, hybrid), reranking, generation, pipeline
 ├── evaluation/        metrics, runner, offline baselines, benchmark CLI
-├── integrations/      Gemini, OpenAI, Qdrant and cross-encoder adapters
+├── integrations/      Cohere, Gemini, OpenAI, Qdrant and cross-encoder adapters
 ├── services/ repositories/
 └── web/               the platform web UI (one static page, served at /)
 benchmarks/halcyon-handbook/   small labelled benchmark (corpus + questions)

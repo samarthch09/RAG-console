@@ -44,8 +44,8 @@ class Settings(BaseSettings):
 
     # --- AI ---
     openai_api_key: str | None = None
-    # gemini | openai | hashing (hashing: offline, deterministic, weak; for dev and tests)
-    embedder: Literal["gemini", "openai", "hashing"] = "gemini"
+    # cohere | gemini | openai | hashing (hashing: offline, deterministic, weak; for dev and tests)
+    embedder: Literal["cohere", "gemini", "openai", "hashing"] = "cohere"
     # The legacy console (main.py) embeds with its own model; these are the platform's.
     embed_model: str = "text-embedding-3-small"
     embed_dim: int = 1536
@@ -66,6 +66,13 @@ class Settings(BaseSettings):
     # Measured on a free key: flash-lite answers in ~1 s; the larger Flash models took minutes.
     gemini_chat_model: str = "gemini-3.5-flash-lite"
     gemini_openai_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
+
+    # Cohere embeddings (free trial key from dashboard.cohere.com: 2,000 texts a minute).
+    # Gemini's free tier embeds only 1,000 texts a day, too few to load a real corpus.
+    cohere_api_key: str | None = None
+    cohere_embed_model: str = "embed-v4.0"
+    # embed-v4.0 offers 256, 512, 1024 or 1536; changing it needs a new QDRANT_COLLECTION.
+    cohere_embed_dim: int = 1024
 
     # --- uploads / retrieval ---
     max_upload_mb: int = 25

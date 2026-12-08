@@ -25,10 +25,12 @@ services:
       - key: QDRANT_API_KEY
         sync: false
       - key: EMBEDDER
-        value: gemini
+        value: cohere
       - key: GENERATOR
         value: gemini
-      - key: QDRANT_COLLECTION       # 768-dim Gemini vectors
-        value: index_chunks_gemini768
-      - key: GEMINI_API_KEY          # free key from Google AI Studio
+      - key: QDRANT_COLLECTION       # 1024-dim Cohere vectors
+        value: index_chunks_cohere1024
+      - key: COHERE_API_KEY          # free trial key, for embeddings
+        sync: false
+      - key: GEMINI_API_KEY          # free key from Google AI Studio, for answers
         sync: false

@@ -8,3 +8,5 @@ qdrant_storage/
 .DS_Store
 *.egg-info/
 .pytest_cache/
+# Downloaded corpora (rebuild with scripts/prepare_k8s_corpus.py)
+corpus/

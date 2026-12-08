@@ -63,6 +63,7 @@ def main() -> None:
 
         files = sorted(f for f in Path(a.folder).iterdir() if f.suffix.lower() in (".md", ".txt", ".pdf"))
         done = skipped = failed = 0
+        embed_failures_in_a_row = 0
         started = time.perf_counter()
         for f in files:
             r = c.post(f"{base}/documents", headers=h, files={"file": (f.name, f.read_bytes())})
@@ -71,11 +72,19 @@ def main() -> None:
                 r = c.post(f"{base}/documents", headers=h, files={"file": (f.name, f.read_bytes())})
             if r.status_code == 201:
                 done += 1
+                embed_failures_in_a_row = 0
             elif r.status_code == 409:
                 skipped += 1
             else:
                 failed += 1
                 print(f"  {f.name}: {r.status_code} {r.text[:200]}")
+                stage = (r.json().get("error", {}).get("details") or {}).get("stage") if r.content else None
+                embed_failures_in_a_row = embed_failures_in_a_row + 1 if stage == "embed" else 0
+                if embed_failures_in_a_row >= 3:
+                    # Most likely the embedding quota for the day (1,000 texts on a free Gemini key).
+                    print("  three uploads in a row failed to embed: stopping. If the daily quota is "
+                          "spent, run the same command again tomorrow; it resumes where it stopped.")
+                    break
             n = done + skipped + failed
             if n % 25 == 0 or n == len(files):
                 print(f"  {n}/{len(files)}: uploaded {done}, already there {skipped}, failed {failed}", flush=True)
@@ -84,9 +93,15 @@ def main() -> None:
             print("  failed uploads can be retried: run the same command again")
         h = sign_in(c, email, password)
         docs = c.get(f"{base}/documents", headers=h).json()["data"]
-        print(f"  workspace has {len(docs)} documents, {sum(d['chunk_count'] for d in docs)} chunks")
+        indexed = [d for d in docs if d["status"] == "indexed"]
+        print(f"  workspace has {len(indexed)} of {len(files)} documents indexed, "
+              f"{sum(d['chunk_count'] for d in indexed)} chunks")
 
         if not a.dataset:
+            return
+        if len(indexed) < len(files):
+            # Scores on a partial corpus are not comparable with full runs.
+            print("  not running the evaluation until every document is indexed")
             return
         body = json.loads(Path(a.dataset).read_text())
         existing = c.get(f"{base}/evaluations/datasets", headers=h).json()["data"]

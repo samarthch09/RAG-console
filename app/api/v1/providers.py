@@ -15,6 +15,9 @@ def get_embedder():
     if embedder == "hashing":
         from app.rag.embedding import HashingEmbedder
         return HashingEmbedder()
+    if embedder == "cohere":
+        from app.integrations.cohere.embedder import CohereEmbedder
+        return CohereEmbedder()
     if embedder == "gemini":
         from app.integrations.gemini.embedder import GeminiEmbedder
         return GeminiEmbedder()

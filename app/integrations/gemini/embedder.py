@@ -5,8 +5,8 @@ endpoint because only the native one takes `taskType` (documents and questions
 are embedded differently, which is what the model was trained for) and
 `outputDimensionality` (768 keeps vectors small on a free Qdrant cluster).
 
-Free-tier keys are rate limited, so batches are kept small and 429/5xx answers
-are retried with backoff, honouring Retry-After when Google sends one."""
+Free-tier keys are rate limited, so batches are kept small; app.integrations.http_retry
+retries short rate limits and gives up at once on a spent daily quota."""
 from __future__ import annotations
 
 import time
@@ -15,16 +15,13 @@ from collections.abc import Callable, Sequence
 import httpx
 
 from app.core.config import get_settings
+from app.integrations.http_retry import EmbeddingAPIError, post_json
 from app.rag.embedding import normalise
 
 API_ROOT = "https://generativelanguage.googleapis.com/v1beta"
-_RETRYABLE = {429, 500, 502, 503, 504}
-# Waits longer than this are not worth holding an upload open for: the free tier's
-# daily quota (1,000 embedded texts a day per model) answers 429 with a delay of hours.
-_MAX_WAIT = 90.0
 
 
-class GeminiEmbeddingError(RuntimeError):
+class GeminiEmbeddingError(EmbeddingAPIError):
     pass
 
 
@@ -62,45 +59,16 @@ class GeminiEmbedder:
         model = f"models/{self.model}"
         body = {"requests": [{"model": model, "content": {"parts": [{"text": t}]},
                               "taskType": task_type, "outputDimensionality": self.dim} for t in texts]}
-        res = self._post(f"{API_ROOT}/{model}:batchEmbedContents", body)
+        if self._client is None:
+            self._client = httpx.Client(timeout=60)
+        # The free tier's daily quota (1,000 texts a day) answers 429 with a delay of
+        # hours; post_json gives up on those at once instead of retrying.
+        res = post_json(self._client, f"{API_ROOT}/{model}:batchEmbedContents", body,
+                        {"x-goog-api-key": self._api_key}, provider="Gemini",
+                        max_retries=self._max_retries, sleep=self._sleep,
+                        error=GeminiEmbeddingError)
         vectors = [e["values"] for e in res.get("embeddings", [])]
         if len(vectors) != len(texts) or any(len(v) != self.dim for v in vectors):
             raise GeminiEmbeddingError("Gemini returned the wrong number or size of vectors")
         # Google: vectors below the full 3072 dimensions are not unit length; normalise them.
         return [normalise(v) for v in vectors]
-
-    def _post(self, url: str, body: dict) -> dict:
-        if self._client is None:
-            self._client = httpx.Client(timeout=60)
-        client = self._client
-        delay = 2.0
-        for attempt in range(self._max_retries + 1):
-            res = client.post(url, json=body, headers={"x-goog-api-key": self._api_key})
-            if res.status_code == 200:
-                return res.json()
-            if res.status_code not in _RETRYABLE or attempt == self._max_retries:
-                # The key travels in a header, so the error text cannot contain it.
-                raise GeminiEmbeddingError(f"Gemini embeddings failed: HTTP {res.status_code} {res.text[:300]}")
-            wait = _retry_after(res) or delay
-            if wait > _MAX_WAIT:
-                raise GeminiEmbeddingError(
-                    f"Gemini quota used up; it resets in about {wait / 3600:.1f} h "
-                    "(the free tier embeds 1,000 texts a day)")
-            self._sleep(wait)
-            delay = min(delay * 2, 60.0)
-        raise AssertionError("unreachable")
-
-
-def _retry_after(res: httpx.Response) -> float | None:
-    """Seconds to wait, from the Retry-After header or Google's RetryInfo detail ("67816s")."""
-    value = res.headers.get("retry-after")
-    if not value:
-        try:
-            details = res.json().get("error", {}).get("details", [])
-        except ValueError:
-            details = []
-        value = next((d["retryDelay"] for d in details if isinstance(d, dict) and "retryDelay" in d), None)
-    try:
-        return float(str(value).removesuffix("s")) if value else None
-    except ValueError:
-        return None
