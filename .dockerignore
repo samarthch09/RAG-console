@@ -1,0 +1,25 @@
+# Secrets never go into the image: configuration comes from the environment.
+.env
+.env.*
+!.env.example
+
+# Local tooling and caches
+.git
+.github
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+.DS_Store
+
+# Data that belongs in volumes, not the image
+uploads
+qdrant_storage
+corpus
+
+# Not needed at runtime
+tests
+docs
+.ruff_cache
+Claude outputs
