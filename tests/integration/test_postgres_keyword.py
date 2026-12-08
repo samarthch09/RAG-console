@@ -98,5 +98,29 @@ def test_query_can_use_the_gin_index(engine, seeded):
     with engine.connect() as conn:
         conn.execute(text("SET enable_seqscan = off"))
         plan = "\n".join(r[0] for r in conn.execute(text(
-            "EXPLAIN SELECT id FROM chunks WHERE to_tsvector('english', text) @@ to_tsquery('english', 'stipend')")))
-    assert "ix_chunks_text_fts" in plan, plan
+            "EXPLAIN SELECT id FROM chunks WHERE search_vector @@ to_tsquery('english', 'stipend')")))
+    assert "ix_chunks_search_vector" in plan, plan
+
+
+def test_rare_words_outweigh_common_ones(engine):
+    """The reason this retriever computes BM25: ts_rank_cd has no IDF, so a chunk that
+    repeats a word found everywhere outranked the one chunk with the rare word."""
+    org = Organization(id=uuid.uuid4(), name="IDF", slug=f"idf-{uuid.uuid4().hex[:8]}")
+    ws = Workspace(id=uuid.uuid4(), organization_id=org.id, name="W", slug="w")
+    doc = Document(id=uuid.uuid4(), workspace_id=ws.id, filename="k8s.md", content_hash=uuid.uuid4().hex,
+                   size_bytes=1, chunk_count=0, status=DocumentStatus.INDEXED)
+    texts = [f"Pods run containers. A pod is scheduled; pod {i} restarts its pod." for i in range(20)]
+    texts.append("A PodDisruptionBudget limits voluntary disruptions for a pod.")
+    with Session(engine, expire_on_commit=False) as s:
+        s.add(org); s.flush(); s.add(ws); s.flush(); s.add(doc); s.flush()
+        s.add_all(Chunk(id=uuid.uuid4(), document_id=doc.id, workspace_id=ws.id, chunk_index=i, text=t)
+                  for i, t in enumerate(texts))
+        s.commit()
+    try:
+        hits = PostgresKeywordRetriever(engine).search("pod disruption budget poddisruptionbudget", 3,
+                                                       {"workspace_id": str(ws.id)})
+        assert hits[0].text.startswith("A PodDisruptionBudget")
+    finally:
+        with Session(engine) as s:
+            s.execute(delete(Organization).where(Organization.id == org.id))
+            s.commit()

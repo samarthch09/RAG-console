@@ -16,13 +16,13 @@ if config.config_file_name is not None:
 config.set_main_option("sqlalchemy.url", get_settings().sync_database_url)
 target_metadata = Base.metadata
 
-# Indexes that live only in migrations (expression indexes the ORM cannot
-# describe). Autogenerate must not offer to drop them.
-MIGRATION_ONLY_INDEXES = {"ix_chunks_text_fts"}
+# Postgres-only full-text search objects that live only in migrations: the ORM
+# models stay portable (tests use SQLite), so autogenerate must not offer to drop them.
+MIGRATION_ONLY = {("column", "search_vector"), ("index", "ix_chunks_search_vector")}
 
 
 def include_object(obj, name, type_, reflected, compare_to):
-    return not (type_ == "index" and reflected and name in MIGRATION_ONLY_INDEXES)
+    return not (reflected and (type_, name) in MIGRATION_ONLY)
 
 
 def run_migrations_offline() -> None:
