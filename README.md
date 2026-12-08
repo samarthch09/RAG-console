@@ -65,6 +65,26 @@ and 40 questions (22 keyword, 18 paraphrased) whose answers are pinned to a pass
 file and quote ([questions](benchmarks/kubernetes-concepts/questions.json)). Measured
 through the live platform: Postgres, Qdrant and the evaluation API, top 5.
 
+**With real embeddings** (Cohere `embed-v4.0`, 1024 dimensions; free trial key):
+
+| retrieval configuration | recall@1 | recall@5 | MRR | nDCG@5 |
+|---|---:|---:|---:|---:|
+| keyword, BM25 in Postgres | 0.113 | 0.600 | 0.298 | 0.366 |
+| dense, Cohere embeddings | **0.375** | 0.700 | **0.512** | **0.551** |
+| hybrid (RRF) | 0.275 | **0.725** | 0.458 | 0.511 |
+| hybrid + lexical rerank | 0.325 | 0.700 | 0.507 | 0.543 |
+
+By question type (recall@5 / MRR):
+
+| | keyword (22) | paraphrase (18) |
+|---|---:|---:|
+| keyword, BM25 | 0.636 / 0.346 | 0.556 / 0.240 |
+| dense, Cohere | **0.864 / 0.651** | 0.500 / 0.342 |
+| hybrid (RRF) | 0.818 / 0.528 | **0.611 / 0.372** |
+| hybrid + lexical rerank | 0.818 / 0.636 | 0.556 / 0.349 |
+
+**With the offline hashing embedder** (no key; lexical-fuzzy vectors, not semantic):
+
 | retrieval configuration | recall@1 | recall@5 | MRR | nDCG@5 |
 |---|---:|---:|---:|---:|
 | keyword, Postgres `ts_rank_cd` (before) | 0.075 | 0.300 | 0.150 | 0.184 |
@@ -77,10 +97,20 @@ through the live platform: Postgres, Qdrant and the evaluation API, top 5.
   `ts_rank_cd` has no inverse document frequency, so a match on "pod" (in a thousand
   chunks) counted as much as one on "PodDisruptionBudget". Keyword recall@5 was 0.30 and
   pulled hybrid *below* dense alone. Scoring with BM25 over the stored tsvectors doubled
-  it, and hybrid now beats both retrievers. About 35 ms per keyword query at this size.
-- These runs use the offline hashing embedder, a lexical-fuzzy baseline rather than a
-  semantic model, so the dense and hybrid rows understate what real embeddings do.
-  Reproduce with [Real corpus](#real-corpus) below.
+  it. About 35 ms per keyword query at this size.
+- **Real embeddings lift dense retrieval most** (recall@5 0.537 → 0.700, MRR 0.333 →
+  0.512), and almost all of it on keyword questions, where the embedding model also
+  understands terms like "PodDisruptionBudget". Paraphrased questions remain the hard
+  half: dense finds the answer in the top 5 only half the time.
+- **Hybrid finds the most answers, but ranks them worse than dense.** It has the best
+  recall@5 and is the best mode on paraphrased questions, yet RRF gives the weaker
+  keyword ranking an equal vote, which pushes the right passage down from first place
+  (MRR 0.512 → 0.458). The lexical reranker wins some of that back but not all. Both
+  point at the next step: a cross-encoder reranker or weighted fusion, measured on
+  this set.
+- Dense queries take about 400 ms (p50), almost all of it the embedding API call;
+  keyword queries take about 35 ms.
+- Reproduce with [Real corpus](#real-corpus) below.
 
 ### Small benchmark: fictional handbook
 
@@ -313,6 +343,7 @@ git -C k8s-website sparse-checkout set content/en/docs/concepts
 python scripts/prepare_k8s_corpus.py k8s-website corpus/kubernetes
 
 # upload it, create the 40-question dataset, run every retrieval mode
+# (with COHERE_API_KEY set, about 4 minutes for the 3,133 chunks)
 INDEX_EMAIL=you@example.com INDEX_PASSWORD='...' \
   python scripts/load_corpus.py http://localhost:8001 corpus/kubernetes \
     --workspace kubernetes --dataset benchmarks/kubernetes-concepts/questions.json
