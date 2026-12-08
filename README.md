@@ -209,7 +209,7 @@ All configuration is read from environment variables; [.env.example](.env.exampl
 | `GENERATOR` | platform | `gemini`, `openai` or `extractive` (offline, quotes sentences) | `gemini` |
 | `GEMINI_EMBED_MODEL` / `GEMINI_EMBED_DIM` | platform | Gemini embedding model and vector size (768, 1536 or 3072) | `gemini-embedding-001` / `768` |
 | `GEMINI_EMBED_BATCH` | platform | Passages per embedding request; small keeps under free-tier limits | `16` |
-| `GEMINI_CHAT_MODEL` | platform | Gemini model for answers | `gemini-2.5-flash` |
+| `GEMINI_CHAT_MODEL` | platform | Gemini model for answers | `gemini-3.5-flash-lite` |
 | `EMBED_MODEL` / `EMBED_DIM` | platform | OpenAI embedding model and its vector size | `text-embedding-3-small` / `1536` |
 | `QDRANT_COLLECTION` | platform | Collection for uploaded chunks; its vector size must match the embedder | `index_chunks` |
 | `RERANKER` | platform | `none`, `lexical` or `cross-encoder` | `lexical` |

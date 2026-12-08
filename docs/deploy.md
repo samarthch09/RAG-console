@@ -14,9 +14,11 @@ busy, requests are refused, not charged. Two things to know:
 
 - Google may use what you send on the free tier to improve its products, so only
   upload public documents (the Kubernetes docs are).
-- Embedding a whole corpus is slow on a free key (the Kubernetes docs take tens of
-  minutes). The embedder retries rate-limited requests by itself; a document that
-  still fails can be uploaded again by rerunning the loader.
+- The free tier embeds **1,000 chunks a day** (each chunk is one request, even in a
+  batch). The Kubernetes docs are about 3,100 chunks, so loading them takes four days:
+  run the loader once a day and it skips what is already indexed and retries what
+  failed. When the day's quota is gone, uploads fail at once with the time until it
+  resets. Short per-minute limits are retried automatically.
 
 ## 2. Postgres on Neon
 

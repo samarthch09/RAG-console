@@ -32,7 +32,8 @@ class OpenAIAnswerer:
 
     def _client(self):
         from openai import OpenAI  # lazy
-        return OpenAI(api_key=self._api_key, base_url=self._base_url)
+        # Bounded: a busy free-tier model should fail the request, not hang it for minutes.
+        return OpenAI(api_key=self._api_key, base_url=self._base_url, timeout=60, max_retries=2)
 
     def _messages(self, question: str, contexts: list[RetrievedChunk]):
         block = build_context_block(contexts)

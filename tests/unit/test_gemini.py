@@ -65,6 +65,24 @@ def test_rate_limits_are_retried_honouring_retry_after():
     assert [s for kind, s in seen if kind == "slept"] == [7.0, 4.0]  # backoff still doubles past a Retry-After
 
 
+def test_google_retry_delay_is_honoured():
+    seen = []
+    quota = {"error": {"code": 429, "details": [{"@type": "type.googleapis.com/google.rpc.RetryInfo",
+                                                   "retryDelay": "12s"}]}}
+    emb = _embedder([(429, quota, None), (200, _vectors, None)], seen)
+    assert len(emb.embed(["a"])) == 1
+    assert [s for kind, s in seen if kind == "slept"] == [12.0]
+
+
+def test_daily_quota_fails_at_once_instead_of_retrying_for_hours():
+    seen = []
+    quota = {"error": {"code": 429, "details": [{"retryDelay": "67816s"}]}}
+    emb = _embedder([(429, quota, None)], seen)
+    with pytest.raises(GeminiEmbeddingError, match=r"resets in about 18.8 h"):
+        emb.embed(["a"])
+    assert not [s for kind, s in seen if kind == "slept"]
+
+
 def test_client_errors_are_not_retried():
     seen = []
     emb = _embedder([(400, {"error": "bad request"}, None)], seen)
@@ -114,6 +132,7 @@ def test_gemini_answerer_points_the_openai_client_at_google(monkeypatch):
     client = answerer.OpenAIAnswerer.for_gemini()._client()
     assert str(client.base_url) == "https://generativelanguage.googleapis.com/v1beta/openai/"
     assert client.api_key == "g-key"
+    assert client.timeout == 60 and client.max_retries == 2
     assert answerer.OpenAIAnswerer.for_gemini()._model == "gemini-x"
 
 

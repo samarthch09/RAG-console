@@ -19,6 +19,9 @@ from app.rag.embedding import normalise
 
 API_ROOT = "https://generativelanguage.googleapis.com/v1beta"
 _RETRYABLE = {429, 500, 502, 503, 504}
+# Waits longer than this are not worth holding an upload open for: the free tier's
+# daily quota (1,000 embedded texts a day per model) answers 429 with a delay of hours.
+_MAX_WAIT = 90.0
 
 
 class GeminiEmbeddingError(RuntimeError):
@@ -79,14 +82,25 @@ class GeminiEmbedder:
                 # The key travels in a header, so the error text cannot contain it.
                 raise GeminiEmbeddingError(f"Gemini embeddings failed: HTTP {res.status_code} {res.text[:300]}")
             wait = _retry_after(res) or delay
-            self._sleep(min(wait, 90.0))
+            if wait > _MAX_WAIT:
+                raise GeminiEmbeddingError(
+                    f"Gemini quota used up; it resets in about {wait / 3600:.1f} h "
+                    "(the free tier embeds 1,000 texts a day)")
+            self._sleep(wait)
             delay = min(delay * 2, 60.0)
         raise AssertionError("unreachable")
 
 
 def _retry_after(res: httpx.Response) -> float | None:
+    """Seconds to wait, from the Retry-After header or Google's RetryInfo detail ("67816s")."""
     value = res.headers.get("retry-after")
+    if not value:
+        try:
+            details = res.json().get("error", {}).get("details", [])
+        except ValueError:
+            details = []
+        value = next((d["retryDelay"] for d in details if isinstance(d, dict) and "retryDelay" in d), None)
     try:
-        return float(value) if value else None
+        return float(str(value).removesuffix("s")) if value else None
     except ValueError:
         return None

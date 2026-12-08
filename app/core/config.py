@@ -63,7 +63,8 @@ class Settings(BaseSettings):
     gemini_embed_dim: int = 768
     # Small batches keep each request under the free tier's tokens-per-minute limit.
     gemini_embed_batch: int = 16
-    gemini_chat_model: str = "gemini-2.5-flash"
+    # Measured on a free key: flash-lite answers in ~1 s; the larger Flash models took minutes.
+    gemini_chat_model: str = "gemini-3.5-flash-lite"
     gemini_openai_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
 
     # --- uploads / retrieval ---
