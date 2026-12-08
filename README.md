@@ -150,7 +150,7 @@ corpora.
 ## Architecture
 
 ```mermaid
-flowchart LR
+flowchart TB
     client["Web UI / API client"] -->|"HTTPS + JWT"| api["FastAPI platform<br/>auth · RBAC · workspace scoping"]
 
     subgraph ingest["Upload"]
