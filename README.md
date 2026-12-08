@@ -124,7 +124,7 @@ compare configurations and catch regressions, not as claims about other corpora.
          ▼                                      ▼
  ┌───────────────────────┐   ┌─────────────────────────────────────┐
  │ PostgreSQL            │   │ retrieve ───────▶ rerank ─▶ answer  │
- │ users, orgs, roles    │──▶│ BM25 (Postgres) ┐   lexical  OpenAI │
+ │ users, orgs, roles    │──▶│ BM25 (Postgres) ┐   lexical  Gemini │
  │ documents, chunks     │   │                 ├ RRF  or     + [n] │
  │ + tsvector per chunk  │   │ dense (Qdrant) ─┘   cross-   cited  │
  │ eval datasets, runs   │   │                     encoder         │
@@ -156,7 +156,7 @@ compare configurations and catch regressions, not as claims about other corpora.
 ### Docker
 
 ```bash
-echo "OPENAI_API_KEY=sk-..." > .env       # or EMBEDDER=hashing and GENERATOR=extractive, no key
+echo "GEMINI_API_KEY=..." > .env          # free key from aistudio.google.com; or EMBEDDER=hashing GENERATOR=extractive
 docker compose up --build postgres qdrant api-v2
 python scripts/smoke.py http://localhost:8001   # end-to-end check: upload, ask, isolation, delete
 ```
@@ -171,14 +171,14 @@ python scripts/smoke.py http://localhost:8001   # end-to-end check: upload, ask,
 ```bash
 python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements/dev.txt
-cp .env.example .env          # set OPENAI_API_KEY and DATABASE_URL
+cp .env.example .env          # set GEMINI_API_KEY and DATABASE_URL
 
 docker run -p 6333:6333 qdrant/qdrant           # vector store
 alembic upgrade head                            # create the schema in Postgres
 uvicorn app.main:app --port 8001 --reload       # platform API + web UI at /
 ```
 
-No OpenAI key? `EMBEDDER=hashing GENERATOR=extractive` runs the whole platform
+No key at all? `EMBEDDER=hashing GENERATOR=extractive` runs the whole platform
 offline: lexical-fuzzy vectors and answers that quote the best-matching sentence.
 Good enough to see every part working, not to judge answer quality.
 
@@ -197,16 +197,20 @@ All configuration is read from environment variables; [.env.example](.env.exampl
 
 | Variable | Used by | Purpose | Default |
 |---|---|---|---|
-| `OPENAI_API_KEY` | both | Embeddings and answer generation | required |
+| `GEMINI_API_KEY` | platform | Embeddings and answers with the default `gemini` settings (free key from Google AI Studio) | required for `gemini` |
+| `OPENAI_API_KEY` | both | The console, and the platform with `EMBEDDER`/`GENERATOR=openai` | unset |
 | `QDRANT_URL` / `QDRANT_API_KEY` | both | Vector store | `http://localhost:6333` |
 | `ENVIRONMENT` | platform | `development`, `test` or a deployed name | `development` |
 | `JWT_SECRET` | platform | Token signing key; must be ≥ 32 bytes outside development (start-up fails otherwise) | dev-only value |
 | `DATABASE_URL` | platform | Postgres URL. A plain `postgresql://…` (as Neon gives you) is fine: the driver-specific URLs are derived from it | local Postgres |
 | `SYNC_DATABASE_URL` | platform | Only to override the derived sync URL (Alembic, keyword search) | derived |
 | `REGISTRATION_OPEN` | platform | `false` closes sign-up; add accounts with `scripts/add_member.py` | `true` |
+| `EMBEDDER` | platform | `gemini`, `openai` or `hashing` (offline, deterministic, weak) | `gemini` |
+| `GENERATOR` | platform | `gemini`, `openai` or `extractive` (offline, quotes sentences) | `gemini` |
+| `GEMINI_EMBED_MODEL` / `GEMINI_EMBED_DIM` | platform | Gemini embedding model and vector size (768, 1536 or 3072) | `gemini-embedding-001` / `768` |
+| `GEMINI_EMBED_BATCH` | platform | Passages per embedding request; small keeps under free-tier limits | `16` |
+| `GEMINI_CHAT_MODEL` | platform | Gemini model for answers | `gemini-2.5-flash` |
 | `EMBED_MODEL` / `EMBED_DIM` | platform | OpenAI embedding model and its vector size | `text-embedding-3-small` / `1536` |
-| `EMBEDDER` | platform | `openai` or `hashing` (offline, deterministic, weak) | `openai` |
-| `GENERATOR` | platform | `openai` or `extractive` (offline, quotes sentences) | `openai` |
 | `QDRANT_COLLECTION` | platform | Collection for uploaded chunks; its vector size must match the embedder | `index_chunks` |
 | `RERANKER` | platform | `none`, `lexical` or `cross-encoder` | `lexical` |
 | `RERANK_CANDIDATE_K` | platform | How many retrieved chunks the reranker scores | `10` |
@@ -335,7 +339,7 @@ app/
 ├── ingestion/         text extraction (PDF pages, Markdown sections) and chunking for uploads
 ├── rag/               chunking, embedding, retrieval (Postgres full-text, BM25, RRF, hybrid), reranking, generation, pipeline
 ├── evaluation/        metrics, runner, offline baselines, benchmark CLI
-├── integrations/      OpenAI, Qdrant and cross-encoder adapters (lazy imports)
+├── integrations/      Gemini, OpenAI, Qdrant and cross-encoder adapters
 ├── services/ repositories/
 └── web/               the platform web UI (one static page, served at /)
 benchmarks/halcyon-handbook/   small labelled benchmark (corpus + questions)

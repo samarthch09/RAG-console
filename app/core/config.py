@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     access_token_ttl_minutes: int = 30
     refresh_token_ttl_days: int = 14
 
-    # Public deployments close sign-up so strangers cannot spend the OpenAI budget;
+    # Public deployments close sign-up so strangers cannot use up the model quota;
     # accounts are then added with scripts/add_member.py.
     registration_open: bool = True
 
@@ -44,16 +44,27 @@ class Settings(BaseSettings):
 
     # --- AI ---
     openai_api_key: str | None = None
-    # openai | hashing (hashing: offline, deterministic, weak; for dev and tests)
-    embedder: Literal["openai", "hashing"] = "openai"
+    # gemini | openai | hashing (hashing: offline, deterministic, weak; for dev and tests)
+    embedder: Literal["gemini", "openai", "hashing"] = "gemini"
     # The legacy console (main.py) embeds with its own model; these are the platform's.
     embed_model: str = "text-embedding-3-small"
     embed_dim: int = 1536
     # Platform collection (the legacy console uses "docs"). One point per chunk.
     qdrant_collection: str = "index_chunks"
     chat_model: str = "gpt-4o-mini"
-    # openai | extractive (extractive: offline, quotes the best sentence; no LLM)
-    generator: Literal["openai", "extractive"] = "openai"
+    # gemini | openai | extractive (extractive: offline, quotes the best sentence; no LLM)
+    generator: Literal["gemini", "openai", "extractive"] = "gemini"
+
+    # Gemini (free tier from Google AI Studio). Embeddings use the native API (task types,
+    # smaller vectors); answers use Gemini's OpenAI-compatible chat endpoint.
+    gemini_api_key: str | None = None
+    gemini_embed_model: str = "gemini-embedding-001"
+    # 768, 1536 or 3072; changing it needs a new QDRANT_COLLECTION.
+    gemini_embed_dim: int = 768
+    # Small batches keep each request under the free tier's tokens-per-minute limit.
+    gemini_embed_batch: int = 16
+    gemini_chat_model: str = "gemini-2.5-flash"
+    gemini_openai_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai/"
 
     # --- uploads / retrieval ---
     max_upload_mb: int = 25

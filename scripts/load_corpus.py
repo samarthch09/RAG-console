@@ -50,7 +50,8 @@ def main() -> None:
     if not email or not password:
         fail("set INDEX_EMAIL and INDEX_PASSWORD")
 
-    with httpx.Client(base_url=a.url.rstrip("/"), timeout=300) as c:
+    # Long timeout: on a free Gemini key one upload can wait out several rate-limit retries.
+    with httpx.Client(base_url=a.url.rstrip("/"), timeout=900) as c:
         h = sign_in(c, email, password)
         org = c.get("/api/v1/organizations", headers=h).json()["data"][0]["id"]
         wss = c.get(f"/api/v1/organizations/{org}/workspaces", headers=h).json()["data"]
@@ -65,6 +66,9 @@ def main() -> None:
         started = time.perf_counter()
         for f in files:
             r = c.post(f"{base}/documents", headers=h, files={"file": (f.name, f.read_bytes())})
+            if r.status_code == 401:  # a slow run outlives the 30-minute access token
+                h = sign_in(c, email, password)
+                r = c.post(f"{base}/documents", headers=h, files={"file": (f.name, f.read_bytes())})
             if r.status_code == 201:
                 done += 1
             elif r.status_code == 409:
@@ -76,6 +80,9 @@ def main() -> None:
             if n % 25 == 0 or n == len(files):
                 print(f"  {n}/{len(files)}: uploaded {done}, already there {skipped}, failed {failed}", flush=True)
         print(f"  upload took {time.perf_counter() - started:.0f}s")
+        if failed:
+            print("  failed uploads can be retried: run the same command again")
+        h = sign_in(c, email, password)
         docs = c.get(f"{base}/documents", headers=h).json()["data"]
         print(f"  workspace has {len(docs)} documents, {sum(d['chunk_count'] for d in docs)} chunks")
 

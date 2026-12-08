@@ -1,15 +1,22 @@
 # Deploying Index
 
 The platform runs as one Docker service on Render, with Postgres on Neon and vectors
-on Qdrant Cloud. All three have free tiers; the only running cost is OpenAI usage
-(embedding the Kubernetes corpus once is about $0.05, and each answer a fraction of a cent).
+on Qdrant Cloud, and embeddings and answers come from Google's Gemini API. All four have
+free tiers, so the demo costs nothing to run.
 
 You create the accounts and paste in the secrets. Nothing secret goes in the repo.
 
-## 1. OpenAI
+## 1. Gemini
 
-Create an API key and, under *Limits*, set a monthly budget (say $5). The budget is
-what keeps a public demo from becoming a surprise bill.
+In [Google AI Studio](https://aistudio.google.com), click *Get API key* and create one.
+No card is needed. The free tier is rate limited rather than billed: if the demo gets
+busy, requests are refused, not charged. Two things to know:
+
+- Google may use what you send on the free tier to improve its products, so only
+  upload public documents (the Kubernetes docs are).
+- Embedding a whole corpus is slow on a free key (the Kubernetes docs take tens of
+  minutes). The embedder retries rate-limited requests by itself; a document that
+  still fails can be uploaded again by rerunning the loader.
 
 ## 2. Postgres on Neon
 
@@ -25,12 +32,12 @@ Paste it unchanged: the app derives the asyncpg and psycopg URLs from it.
 
 Create a free cluster in the same region, then copy its URL
 (`https://<id>.<region>.cloud.qdrant.io:6333`) and create an API key for it.
-The app creates the `index_chunks` collection and its payload indexes on first upload.
+The app creates the `index_chunks_gemini768` collection and its payload indexes on first upload.
 
 ## 4. Render
 
 1. *New → Blueprint*, and pick this repository. Render reads [render.yaml](../render.yaml).
-2. Fill in `DATABASE_URL`, `QDRANT_URL`, `QDRANT_API_KEY` and `OPENAI_API_KEY`.
+2. Fill in `DATABASE_URL`, `QDRANT_URL`, `QDRANT_API_KEY` and `GEMINI_API_KEY`.
    `JWT_SECRET` is generated for you.
 3. Deploy. The start script applies the migrations, then serves on `$PORT`.
    The service is up when `https://<name>.onrender.com/api/v1/health` returns `ok`.

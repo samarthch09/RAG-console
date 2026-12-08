@@ -11,9 +11,13 @@ from app.rag.pipeline import RagPipeline
 @lru_cache
 def get_embedder():
     from app.core.config import get_settings
-    if get_settings().embedder == "hashing":
+    embedder = get_settings().embedder
+    if embedder == "hashing":
         from app.rag.embedding import HashingEmbedder
         return HashingEmbedder()
+    if embedder == "gemini":
+        from app.integrations.gemini.embedder import GeminiEmbedder
+        return GeminiEmbedder()
     from app.integrations.openai.embedder import OpenAIEmbedder
     return OpenAIEmbedder()
 
@@ -46,6 +50,9 @@ def _build_pipeline() -> RagPipeline:
     if settings.generator == "extractive":
         from app.rag.generation.extractive import ExtractiveAnswerer
         generator = ExtractiveAnswerer()
+    elif settings.generator == "gemini":
+        from app.integrations.openai.answerer import OpenAIAnswerer
+        generator = OpenAIAnswerer.for_gemini()
     else:
         from app.integrations.openai.answerer import OpenAIAnswerer
         generator = OpenAIAnswerer()

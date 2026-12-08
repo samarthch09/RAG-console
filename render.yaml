@@ -24,5 +24,11 @@ services:
         sync: false
       - key: QDRANT_API_KEY
         sync: false
-      - key: OPENAI_API_KEY
+      - key: EMBEDDER
+        value: gemini
+      - key: GENERATOR
+        value: gemini
+      - key: QDRANT_COLLECTION       # 768-dim Gemini vectors
+        value: index_chunks_gemini768
+      - key: GEMINI_API_KEY          # free key from Google AI Studio
         sync: false

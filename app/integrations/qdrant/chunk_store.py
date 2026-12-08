@@ -103,4 +103,7 @@ class StoreDenseRetriever:
         self.store, self.embedder = store, embedder
 
     def search(self, query: str, top_k: int = 10, filters: dict | None = None) -> list[RetrievedChunk]:
-        return self.store.search(self.embedder.embed([query])[0], top_k, filters or {})
+        # Embedders that embed questions differently from passages (Gemini task types) say so.
+        embed_query = getattr(self.embedder, "embed_query", None)
+        vector = embed_query(query) if embed_query else self.embedder.embed([query])[0]
+        return self.store.search(vector, top_k, filters or {})
