@@ -10,10 +10,12 @@
 > passages, with retrieval quality that is measured rather than assumed.
 
 **Index** is a multi-tenant retrieval-augmented generation (RAG) platform: JWT auth
-with organisation/workspace isolation, a modular hybrid-retrieval engine (BM25 + dense
-+ Reciprocal Rank Fusion, with optional cross-encoder reranking), grounded answers
-with validated citations and SSE streaming, and an evaluation framework that scores
-every retrieval configuration against a hand-labelled benchmark.
+with organisation/workspace isolation, document upload into per-workspace indexes, a
+hybrid retrieval engine (BM25 in Postgres + vector search in Qdrant + Reciprocal Rank
+Fusion, with optional cross-encoder reranking), grounded answers with validated
+citations and SSE streaming, a web UI, and an evaluation framework that scores every
+retrieval configuration against labelled questions, including 40 over the real
+Kubernetes documentation.
 
 ---
 
@@ -26,6 +28,7 @@ every retrieval configuration against a hand-labelled benchmark.
 - [Configuration](#configuration)
 - [API Reference](#api-reference)
 - [Evaluation](#evaluation)
+- [Deployment](#deployment)
 - [Project Structure](#project-structure)
 - [Testing](#testing)
 - [Design Decisions](#design-decisions)
@@ -44,8 +47,9 @@ Two applications share one codebase:
 | Port | `8001` | `8000` |
 | State | PostgreSQL (12 tables, Alembic) + Qdrant | Qdrant |
 | Auth | JWT access/refresh, rotation, revocation, RBAC | none |
-| Retrieval | Hybrid BM25 + dense + RRF, reranking, citation validation | Dense cosine |
-| Work queue | synchronous (evaluation runs) | Inngest durable steps |
+| Retrieval | Hybrid: BM25 in Postgres + dense in Qdrant + RRF, reranking, citation validation | Dense cosine |
+| Work queue | synchronous (uploads, evaluation runs) | Inngest durable steps |
+| UI | `/` (sign-in, workspaces, upload, cited chat, evaluations) | `/` |
 
 The console is the original project and still works as-is. The platform API is the
 rebuild; endpoints move into it incrementally.
@@ -53,6 +57,32 @@ rebuild; endpoints move into it incrementally.
 ---
 
 ## Results
+
+### Real corpus: Kubernetes documentation
+
+185 pages of the Kubernetes *Concepts* docs (3,133 chunks) uploaded through the API,
+and 40 questions (22 keyword, 18 paraphrased) whose answers are pinned to a passage by
+file and quote ([questions](benchmarks/kubernetes-concepts/questions.json)). Measured
+through the live platform: Postgres, Qdrant and the evaluation API, top 5.
+
+| retrieval configuration | recall@1 | recall@5 | MRR | nDCG@5 |
+|---|---:|---:|---:|---:|
+| keyword, Postgres `ts_rank_cd` (before) | 0.075 | 0.300 | 0.150 | 0.184 |
+| keyword, BM25 in Postgres | 0.113 | 0.600 | 0.298 | 0.366 |
+| dense (offline hashed n-gram embeddings) | 0.225 | 0.537 | 0.333 | 0.382 |
+| hybrid (RRF) | 0.200 | 0.613 | 0.376 | 0.434 |
+| hybrid + lexical rerank | 0.275 | 0.637 | 0.426 | 0.478 |
+
+- **The real corpus found a bug the small benchmark couldn't.** Postgres' built-in
+  `ts_rank_cd` has no inverse document frequency, so a match on "pod" (in a thousand
+  chunks) counted as much as one on "PodDisruptionBudget". Keyword recall@5 was 0.30 and
+  pulled hybrid *below* dense alone. Scoring with BM25 over the stored tsvectors doubled
+  it, and hybrid now beats both retrievers. About 35 ms per keyword query at this size.
+- These runs use the offline hashing embedder, a lexical-fuzzy baseline rather than a
+  semantic model, so the dense and hybrid rows understate what real embeddings do.
+  Reproduce with [Real corpus](#real-corpus) below.
+
+### Small benchmark: fictional handbook
 
 Measured offline on the shipped benchmark: 36 hand-labelled questions (keyword,
 paraphrase and multi-hop) over a fictional company handbook. Reproduce with
@@ -74,36 +104,44 @@ paraphrase and multi-hop) over a fictional company handbook. Reproduce with
   like "no improvement". Both are written up in
   [ADR-0004](docs/adr/0004-evaluation-framework.md).
 
-36 questions is a small benchmark (one question moves recall@5 by about 0.03): use it
-to compare configurations and catch regressions, not as a claim about other corpora.
+Both benchmarks are small (one question moves recall@5 by 0.025 to 0.03): use them to
+compare configurations and catch regressions, not as claims about other corpora.
 
 ---
 
 ## Architecture
 
 ```
-                         ┌────────────────────────────────────────────┐
-  client ── JWT ───────▶ │  FastAPI platform API  (app/main.py)        │
-                         │                                            │
-                         │  auth ─ orgs/workspaces ─ chat ─ evaluation │
-                         │    │          │             │        │      │
-                         │    ▼          ▼             ▼        ▼      │
-                         │  RBAC + tenant isolation   RAG pipeline     │
-                         └────────┬──────────────────────┬────────────┘
-                                  │                      │
-                     ┌────────────▼─────┐   ┌────────────▼──────────────────────┐
-                     │  PostgreSQL       │   │  retrieve ─▶ rerank ─▶ generate    │
-                     │  users, orgs,     │   │   BM25 ┐                ▲          │
-                     │  workspaces,      │   │        ├ RRF ─▶ lexical │ OpenAI   │
-                     │  documents,       │   │  dense ┘   or cross-enc │ + cited  │
-                     │  chunks, eval     │   │ (Qdrant)                │ answers  │
-                     │  datasets/runs    │   └─────────────────────────┴──────────┘
-                     └───────────────────┘
+ browser / API client
+          │  JWT
+          ▼
+ ┌─────────────────────────────────────────────────────────────┐
+ │ FastAPI platform (app/main.py)          web UI served at /  │
+ │ auth · workspaces · documents · chat · evaluations          │
+ │ RBAC + tenant isolation (every query filtered by workspace) │
+ └───────┬──────────────────────────────────────┬──────────────┘
+         │ upload: extract → chunk → embed      │ ask
+         ▼                                      ▼
+ ┌───────────────────────┐   ┌─────────────────────────────────────┐
+ │ PostgreSQL            │   │ retrieve ───────▶ rerank ─▶ answer  │
+ │ users, orgs, roles    │──▶│ BM25 (Postgres) ┐   lexical  OpenAI │
+ │ documents, chunks     │   │                 ├ RRF  or     + [n] │
+ │ + tsvector per chunk  │   │ dense (Qdrant) ─┘   cross-   cited  │
+ │ eval datasets, runs   │   │                     encoder         │
+ └───────────────────────┘   └──────────────────────▲──────────────┘
+ ┌───────────────────────┐                          │
+ │ Qdrant: one point per │──────────────────────────┘
+ │ chunk (id = chunk id) │
+ └───────────────────────┘
 ```
 
-- **PostgreSQL** is the source of truth for application state; **Qdrant** holds only
-  vectors, and each `chunks.vector_id` links a row to its point so a half-finished
-  ingestion can be reconciled ([ADR-0001](docs/adr/0001-backend-foundation.md)).
+- **PostgreSQL** is the source of truth for application state and also runs keyword
+  search (BM25 over a stored tsvector per chunk). **Qdrant** holds only vectors; a
+  point's id is its chunk's id, so both retrievers return the same ids for fusion
+  ([ADR-0001](docs/adr/0001-backend-foundation.md), [ADR-0003](docs/adr/0003-rag-engine.md)).
+- **Uploads never leave orphaned vectors.** Chunks are written, vectors upserted, then
+  the transaction commits; if anything fails the document's vectors are deleted and it
+  is marked failed with the stage and error.
 - **Tenant isolation** is enforced in request dependencies: a caller who is not a
   member of an organisation gets `404` (not `403`), so other tenants' existence is not
   revealed ([ADR-0002](docs/adr/0002-auth-rbac.md)).
@@ -118,20 +156,22 @@ to compare configurations and catch regressions, not as a claim about other corp
 ### Docker
 
 ```bash
-cp .env.example .env          # set OPENAI_API_KEY
-docker compose up --build
+echo "OPENAI_API_KEY=sk-..." > .env       # or EMBEDDER=hashing and GENERATOR=extractive, no key
+docker compose up --build postgres qdrant api-v2
+python scripts/smoke.py http://localhost:8001   # end-to-end check: upload, ask, isolation, delete
 ```
 
 - Platform web UI: http://localhost:8001 (sign up, create a workspace, upload, ask)
 - Platform API docs: http://localhost:8001/docs (migrations run on start-up)
-- Console: http://localhost:8000
+- Console: http://localhost:8000 (`docker compose up` without service names starts it too)
+- Postgres is published on host port **5433**, so it doesn't clash with a local one.
 
 ### Local
 
 ```bash
 python3.11 -m venv .venv && source .venv/bin/activate
 pip install -r requirements/dev.txt
-cp .env.example .env          # set OPENAI_API_KEY and DATABASE_URL / SYNC_DATABASE_URL
+cp .env.example .env          # set OPENAI_API_KEY and DATABASE_URL
 
 docker run -p 6333:6333 qdrant/qdrant           # vector store
 alembic upgrade head                            # create the schema in Postgres
@@ -161,8 +201,10 @@ All configuration is read from environment variables; [.env.example](.env.exampl
 | `QDRANT_URL` / `QDRANT_API_KEY` | both | Vector store | `http://localhost:6333` |
 | `ENVIRONMENT` | platform | `development`, `test` or a deployed name | `development` |
 | `JWT_SECRET` | platform | Token signing key; must be ≥ 32 bytes outside development (start-up fails otherwise) | dev-only value |
-| `DATABASE_URL` | platform | Async SQLAlchemy URL (`postgresql+asyncpg://…`) | local Postgres |
-| `SYNC_DATABASE_URL` | platform | Sync URL used by Alembic (`postgresql+psycopg://…`) | local Postgres |
+| `DATABASE_URL` | platform | Postgres URL. A plain `postgresql://…` (as Neon gives you) is fine: the driver-specific URLs are derived from it | local Postgres |
+| `SYNC_DATABASE_URL` | platform | Only to override the derived sync URL (Alembic, keyword search) | derived |
+| `REGISTRATION_OPEN` | platform | `false` closes sign-up; add accounts with `scripts/add_member.py` | `true` |
+| `EMBED_MODEL` / `EMBED_DIM` | platform | OpenAI embedding model and its vector size | `text-embedding-3-small` / `1536` |
 | `EMBEDDER` | platform | `openai` or `hashing` (offline, deterministic, weak) | `openai` |
 | `GENERATOR` | platform | `openai` or `extractive` (offline, quotes sentences) | `openai` |
 | `QDRANT_COLLECTION` | platform | Collection for uploaded chunks; its vector size must match the embedder | `index_chunks` |
@@ -187,7 +229,7 @@ Every response uses one envelope: `{"data": ...}` on success,
 
 | Method | Path | Access |
 |---|---|---|
-| `POST` | `/auth/register` | public; creates the user, an organisation and an owner membership |
+| `POST` | `/auth/register` | public unless `REGISTRATION_OPEN=false`; creates the user, an organisation and an owner membership |
 | `POST` | `/auth/login` | public |
 | `POST` | `/auth/refresh` | refresh token; issues a new pair and revokes the old refresh token |
 | `POST` | `/auth/logout` | revokes the refresh token |
@@ -198,7 +240,7 @@ Every response uses one envelope: `{"data": ...}` on success,
 | `GET` / `DELETE` | `…/documents/{doc}` | member / editor; status, chunk count, and the failure stage and error if any |
 | `POST` | `/organizations/{org}/workspaces/{ws}/chat` | member; grounded answer with citations, searching only this workspace |
 | `POST` | `…/chat/stream` | member; SSE events `sources`, `token`…, `done` (with citations parsed from `[n]` markers) |
-| `GET` / `POST` | `/organizations/{org}/workspaces/{ws}/evaluations/datasets` | member / editor |
+| `GET` / `POST` | `/organizations/{org}/workspaces/{ws}/evaluations/datasets` | member / editor; items name relevant passages by chunk id or by `{"filename", "quote"}` |
 | `GET` / `POST` | `…/datasets/{dataset}/runs` | member / editor; a run scores retrieval (and answers if `generate`) |
 | `GET` | `…/datasets/{dataset}/runs/{run}` | member; summary plus one result per question |
 | `GET` | `/health` | public |
@@ -250,6 +292,36 @@ python -m app.evaluation.cli benchmarks/halcyon-handbook --embedder openai      
 Full output: [docs/eval/results.md](docs/eval/results.md) and
 [docs/eval/results-cross-encoder.md](docs/eval/results-cross-encoder.md).
 
+### Real corpus
+
+Evaluation items can name the passage that answers them by file and an exact quote
+instead of a chunk id. The server resolves them to the matching chunks when the
+dataset is created and rejects quotes it cannot find, so a typo fails loudly instead
+of scoring zero.
+
+```bash
+# the Kubernetes Concepts docs at a pinned commit (CC BY 4.0, not committed here)
+git clone --filter=blob:none --sparse https://github.com/kubernetes/website.git k8s-website
+git -C k8s-website checkout 91e8a7cbcdccfc9139b4fcd967b16710e3fb7f50
+git -C k8s-website sparse-checkout set content/en/docs/concepts
+python scripts/prepare_k8s_corpus.py k8s-website corpus/kubernetes
+
+# upload it, create the 40-question dataset, run every retrieval mode
+INDEX_EMAIL=you@example.com INDEX_PASSWORD='...' \
+  python scripts/load_corpus.py http://localhost:8001 corpus/kubernetes \
+    --workspace kubernetes --dataset benchmarks/kubernetes-concepts/questions.json
+```
+
+---
+
+## Deployment
+
+[render.yaml](render.yaml) deploys the platform to Render's free plan, with Postgres on
+Neon and vectors on Qdrant Cloud (both free tiers). [docs/deploy.md](docs/deploy.md)
+walks through it: accounts, secrets, the smoke test, loading the corpus, closing sign-up
+and creating a read-only demo login. [docs/demo-script.md](docs/demo-script.md) is a
+three-minute walkthrough for recording a demo.
+
 ---
 
 ## Project Structure
@@ -266,9 +338,12 @@ app/
 ├── integrations/      OpenAI, Qdrant and cross-encoder adapters (lazy imports)
 ├── services/ repositories/
 └── web/               the platform web UI (one static page, served at /)
-benchmarks/halcyon-handbook/   labelled benchmark (corpus + questions)
+benchmarks/halcyon-handbook/   small labelled benchmark (corpus + questions)
+benchmarks/kubernetes-concepts/ 40 questions over the Kubernetes docs (answers pinned by quote)
+scripts/                       start-platform, smoke test, corpus prep and loading, add_member
 docs/adr/                      architecture decision records
 docs/eval/                     benchmark results
+docs/deploy.md  docs/demo-script.md
 main.py  data_loader.py  vector_db.py  frontend/   the original console
 tests/                         unit + integration (SQLite, in-memory Qdrant), console tests
 ```
@@ -291,7 +366,8 @@ Keyword search runs in Postgres, so its tests need a real database at `alembic u
 they are skipped unless one is given:
 
 ```bash
-INDEX_TEST_DATABASE_URL=postgresql+psycopg://index:index@localhost:5432/index_test python -m pytest -q
+# e.g. a database in the compose Postgres: docker compose exec postgres createdb -U index index_test
+INDEX_TEST_DATABASE_URL=postgresql+psycopg://index:index@localhost:5433/index_test python -m pytest -q
 ```
 
 [CI](.github/workflows/ci.yml) runs on every push and pull request: it starts Postgres 16,
@@ -324,8 +400,12 @@ Each major decision is recorded with its context, the alternatives and how it wa
 - **Ingestion runs inside the upload request.** Large PDFs hold the request open; a
   retry-safe background worker is planned (M8). If Qdrant fails during cleanup of a
   failed upload, the job error records it, but nothing sweeps those vectors yet.
-- **Evaluation items name relevant chunks by chunk id.** Against uploaded documents
-  those are UUIDs, so building a dataset for your own corpus means looking ids up.
+- **Datasets resolve their quotes once, at creation.** Re-uploading a document gives
+  its chunks new ids, so recreate the dataset after the corpus changes.
+- **Keyword search recomputes document frequencies on every query** (one index lookup
+  per query word). Fine at thousands of chunks; caching them per workspace is M10 work.
+- **The free deployment** has 512 MB of memory (no cross-encoder) and sleeps when
+  idle, so the first request after a while takes about 30 seconds.
 - **The console (`/api`) and the platform (`/api/v1`) have separate indexes.** Documents
   uploaded to one are not searchable from the other.
 - **Evaluation runs execute inside the request**, which is fine for small datasets;

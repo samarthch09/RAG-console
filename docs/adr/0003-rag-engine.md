@@ -53,3 +53,16 @@ BM25 index or per-workspace chunk load. Reranking was later measured and changed
   earlier streaming path reused the JSON prompt, which would have streamed raw JSON.
 - `GENERATOR=extractive` and `EMBEDDER=hashing` run the whole platform without an
   API key (quoting answers, lexical-fuzzy vectors), for demos and tests.
+
+## Amendment (M6): BM25 inside Postgres
+Measured on the real Kubernetes corpus (3,133 chunks, 40 questions), `ts_rank_cd`
+gave keyword recall@5 of 0.30, while in-memory BM25 over the same chunks gave 0.51.
+`ts_rank_cd` has no inverse document frequency, which a small corpus hides and a real
+one does not. Options considered: a separate BM25 index (Elasticsearch, or an
+in-process index rebuilt on upload) means a third store to keep consistent;
+`pg_search`/ParadeDB is not available on managed Postgres such as Neon. Chosen:
+compute BM25 in SQL. Each chunk stores its tsvector in a generated column with a
+GIN index; per query, document frequencies are counted per workspace and only
+chunks containing a query word are scored. Result: keyword recall@5 0.60, hybrid
+0.61, about 35 ms per query. Document frequencies are recomputed per query; caching
+them is a performance task for later.
