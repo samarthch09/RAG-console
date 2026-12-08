@@ -8,7 +8,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.v1.deps import get_org_membership, require_role
@@ -26,12 +26,26 @@ router = APIRouter(prefix="/organizations/{org_id}/workspaces/{workspace_id}/eva
                    tags=["evaluations"])
 
 
+class RefIn(BaseModel):
+    """Names a relevant passage by where it is, not by chunk id: the chunk(s) of
+    `filename` in this workspace whose text contains `quote` (whitespace-insensitive)."""
+    filename: str = Field(min_length=1, max_length=512)
+    quote: str = Field(min_length=8, max_length=500)
+
+
 class ItemIn(BaseModel):
     id: str | None = Field(None, max_length=128)
     question: str = Field(min_length=1, max_length=2000)
-    relevant_ids: list[str] = Field(min_length=1, max_length=50)
+    relevant_ids: list[str] = Field(default_factory=list, max_length=50)
+    relevant_refs: list[RefIn] = Field(default_factory=list, max_length=20)
     expected_answer: str | None = Field(None, max_length=4000)
     type: str | None = Field(None, max_length=64)
+
+    @model_validator(mode="after")
+    def _needs_relevance(self):
+        if not self.relevant_ids and not self.relevant_refs:
+            raise ValueError("give relevant_ids or relevant_refs")
+        return self
 
 
 class DatasetIn(BaseModel):

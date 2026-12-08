@@ -3,7 +3,7 @@ from app.core.config import Settings
 
 def test_defaults():
     s = Settings()
-    assert s.embed_dim == 3072
+    assert s.embed_dim == 1536
     assert s.chat_model == "gpt-4o-mini"
 
 

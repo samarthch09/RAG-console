@@ -216,3 +216,69 @@ def test_results_keep_upload_order(client, tenant, offline_pipeline):
     detail = client.get(f"{tenant['base']}/datasets/{ds['id']}/runs/{run['id']}",
                         headers=_h(tenant["tok"])).json()["data"]
     assert [r["external_id"] for r in detail["results"]] == [f"q{i}" for i in range(12)]
+
+
+def _seed_chunks(Session, ws_id, filename, texts):
+    from app.models import Chunk, Document
+    from app.models.enums import DocumentStatus
+
+    async def _run():
+        async with Session() as s:
+            d = Document(workspace_id=uuid.UUID(ws_id), filename=filename, content_hash=uuid.uuid4().hex,
+                         size_bytes=1, chunk_count=len(texts), status=DocumentStatus.INDEXED)
+            s.add(d)
+            await s.flush()
+            rows = [Chunk(document_id=d.id, workspace_id=d.workspace_id, chunk_index=i, text=t)
+                    for i, t in enumerate(texts)]
+            s.add_all(rows)
+            await s.commit()
+            return [str(r.id) for r in rows]
+    return asyncio.run(_run())
+
+
+def test_relevant_refs_resolve_to_chunk_ids_in_this_workspace(client, tenant, Session):
+    ids = _seed_chunks(Session, tenant["ws"], "pods.md", [
+        "Pods are the smallest deployable units\nof computing in Kubernetes.",
+        "A Pod can contain init containers.",
+    ])
+    _seed_chunks(Session, tenant["ws"], "other.md", ["Unrelated text here."])
+    item = {"id": "p1", "question": "What is a Pod?",
+            "relevant_refs": [{"filename": "pods.md", "quote": "smallest deployable units of computing"}]}
+    r = client.post(f"{tenant['base']}/datasets", json={"name": "refs", "items": [item]}, headers=_h(tenant["tok"]))
+    assert r.status_code == 201, r.text
+    ds = r.json()["data"]["id"]
+
+    async def _stored():
+        from sqlalchemy import select
+        from app.models import EvaluationItem
+        async with Session() as s:
+            return (await s.execute(select(EvaluationItem.relevant_chunk_ids)
+                                    .where(EvaluationItem.dataset_id == uuid.UUID(ds)))).scalar_one()
+    assert asyncio.run(_stored()) == [ids[0]]   # matched across the line break, not the other chunk
+
+
+def test_unresolvable_refs_are_rejected_with_reasons(client, tenant, Session):
+    _seed_chunks(Session, tenant["ws"], "pods.md", ["Pods are the smallest deployable units."])
+    items = [{"id": "a", "question": "q?", "relevant_refs": [{"filename": "pods.md", "quote": "not in the text at all"}]},
+             {"id": "b", "question": "q?", "relevant_refs": [{"filename": "missing.md", "quote": "anything at all"}]}]
+    r = client.post(f"{tenant['base']}/datasets", json={"name": "bad", "items": items}, headers=_h(tenant["tok"]))
+    assert r.status_code == 422
+    problems = r.json()["error"]["details"]["problems"]
+    assert problems == ["item a: pods.md: quote not found", "item b: missing.md: no such file in this workspace"]
+    listed = client.get(f"{tenant['base']}/datasets", headers=_h(tenant["tok"])).json()["data"]
+    assert listed == []
+
+
+def test_refs_never_resolve_to_another_workspace(client, tenant, Session):
+    other_ws = client.post(f"/api/v1/organizations/{tenant['org']}/workspaces", json={"name": "O", "slug": "other"},
+                           headers=_h(tenant["tok"])).json()["data"]["id"]
+    _seed_chunks(Session, other_ws, "pods.md", ["Pods are the smallest deployable units."])
+    item = {"question": "q?", "relevant_refs": [{"filename": "pods.md", "quote": "smallest deployable units"}]}
+    r = client.post(f"{tenant['base']}/datasets", json={"name": "x", "items": [item]}, headers=_h(tenant["tok"]))
+    assert r.status_code == 422
+
+
+def test_item_needs_some_relevance(client, tenant):
+    r = client.post(f"{tenant['base']}/datasets", json={"name": "x", "items": [{"question": "q?"}]},
+                    headers=_h(tenant["tok"]))
+    assert r.status_code == 422

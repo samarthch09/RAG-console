@@ -11,10 +11,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
-from app.core.exceptions import ConflictError, NotFoundError
+from app.core.exceptions import ConflictError, NotFoundError, ValidationError
 from app.evaluation.dataset import EvalCase
 from app.evaluation.runner import EvalConfig, run_eval
-from app.models import EvaluationDataset, EvaluationItem, EvaluationResult, EvaluationRun, Workspace
+from app.models import (
+    Chunk, Document, EvaluationDataset, EvaluationItem, EvaluationResult, EvaluationRun, Workspace,
+)
 from app.models.enums import EvalRunStatus
 from app.rag.pipeline import RagPipeline
 
@@ -32,8 +34,42 @@ async def get_workspace(db: AsyncSession, org_id: uuid.UUID, workspace_id: uuid.
     return ws
 
 
+def _norm(text: str) -> str:
+    return " ".join(text.split()).lower()
+
+
+async def resolve_refs(db: AsyncSession, workspace_id: uuid.UUID, items: list[dict]) -> None:
+    """Replace each item's relevant_refs with the ids of the chunks they name, in place.
+
+    Resolution happens once, at dataset creation: re-uploading a document gives its
+    chunks new ids, so a dataset should be recreated after the corpus changes."""
+    names = {r["filename"] for it in items for r in it.get("relevant_refs") or []}
+    if not names:
+        return
+    rows = (await db.execute(
+        select(Chunk.id, Chunk.text, Document.filename).join(Document, Document.id == Chunk.document_id)
+        .where(Chunk.workspace_id == workspace_id, Document.filename.in_(names)))).all()
+    by_file: dict[str, list[tuple[str, str]]] = {}
+    for cid, text, fname in rows:
+        by_file.setdefault(fname, []).append((str(cid), _norm(text)))
+    problems = []
+    for n, it in enumerate(items):
+        ids = list(it.get("relevant_ids") or [])
+        for ref in it.get("relevant_refs") or []:
+            quote = _norm(ref["quote"])
+            hits = [cid for cid, text in by_file.get(ref["filename"], []) if quote in text]
+            if not hits:
+                where = "no such file in this workspace" if ref["filename"] not in by_file else "quote not found"
+                problems.append(f"item {it.get('id') or n}: {ref['filename']}: {where}")
+            ids.extend(h for h in hits if h not in ids)
+        it["relevant_ids"] = ids
+    if problems:
+        raise ValidationError("Some relevant_refs could not be resolved.", details={"problems": problems[:50]})
+
+
 async def create_dataset(db: AsyncSession, workspace_id: uuid.UUID, *, name: str, description: str | None,
                          items: list[dict], user_id: uuid.UUID) -> tuple[EvaluationDataset, int]:
+    await resolve_refs(db, workspace_id, items)
     ds = EvaluationDataset(workspace_id=workspace_id, name=name, description=description, created_by=user_id)
     db.add(ds)
     try:

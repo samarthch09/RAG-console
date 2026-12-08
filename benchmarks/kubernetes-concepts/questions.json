@@ -1,0 +1,486 @@
+{
+ "name": "Kubernetes concepts (40 questions)",
+ "description": "Questions over the Kubernetes Concepts docs (CC BY 4.0, The Kubernetes Authors); each answer is located by file and an exact quote.",
+ "items": [
+  {
+   "id": "k01",
+   "type": "keyword",
+   "question": "What is the size limit for data stored in a ConfigMap?",
+   "expected_answer": "1 MiB.",
+   "relevant_refs": [
+    {
+     "filename": "configuration-configmap.md",
+     "quote": "cannot exceed 1 MiB"
+    }
+   ]
+  },
+  {
+   "id": "k02",
+   "type": "keyword",
+   "question": "How large can an individual Secret be?",
+   "expected_answer": "1 MiB.",
+   "relevant_refs": [
+    {
+     "filename": "configuration-secret.md",
+     "quote": "Individual Secrets are limited to 1MiB in size"
+    }
+   ]
+  },
+  {
+   "id": "k03",
+   "type": "keyword",
+   "question": "What is the default port range for NodePort Services?",
+   "expected_answer": "30000-32767.",
+   "relevant_refs": [
+    {
+     "filename": "services-networking-service.md",
+     "quote": "default: 30000-32767"
+    }
+   ]
+  },
+  {
+   "id": "k04",
+   "type": "keyword",
+   "question": "What is the default pod management policy for StatefulSets?",
+   "expected_answer": "OrderedReady.",
+   "relevant_refs": [
+    {
+     "filename": "workloads-controllers-statefulset.md",
+     "quote": "`OrderedReady` pod management is the default for StatefulSets"
+    }
+   ]
+  },
+  {
+   "id": "k05",
+   "type": "keyword",
+   "question": "What restartPolicy does a Pod use if none is set?",
+   "expected_answer": "Always.",
+   "relevant_refs": [
+    {
+     "filename": "workloads-pods-pod-lifecycle.md",
+     "quote": "The default value is Always."
+    }
+   ]
+  },
+  {
+   "id": "k06",
+   "type": "keyword",
+   "question": "How long can the name segment of a label key be?",
+   "expected_answer": "63 characters or less.",
+   "relevant_refs": [
+    {
+     "filename": "overview-working-with-objects-labels.md",
+     "quote": "must be 63 characters or less"
+    }
+   ]
+  },
+  {
+   "id": "k07",
+   "type": "paraphrase",
+   "question": "What is the smallest unit you can deploy in Kubernetes?",
+   "expected_answer": "Pods.",
+   "relevant_refs": [
+    {
+     "filename": "workloads-pods.md",
+     "quote": "smallest deployable units of computing"
+    }
+   ]
+  },
+  {
+   "id": "k08",
+   "type": "keyword",
+   "question": "Which taint effect evicts pods that are already running on the node?",
+   "expected_answer": "NoExecute: pods that do not tolerate the taint are evicted.",
+   "relevant_refs": [
+    {
+     "filename": "scheduling-eviction-taint-and-toleration.md",
+     "quote": "Pods that do not tolerate the taint are evicted immediately"
+    }
+   ]
+  },
+  {
+   "id": "k09",
+   "type": "paraphrase",
+   "question": "How do I make sure a copy of a logging agent runs on every node?",
+   "expected_answer": "Use a DaemonSet.",
+   "relevant_refs": [
+    {
+     "filename": "workloads-controllers-daemonset.md",
+     "quote": "ensures that all (or some) Nodes run a copy of a Pod"
+    }
+   ]
+  },
+  {
+   "id": "k10",
+   "type": "keyword",
+   "question": "What does concurrencyPolicy Forbid do in a CronJob?",
+   "expected_answer": "The CronJob skips a new run while the previous Job is still running.",
+   "relevant_refs": [
+    {
+     "filename": "workloads-controllers-cron-jobs.md",
+     "quote": "does not allow concurrent runs"
+    }
+   ]
+  },
+  {
+   "id": "k11",
+   "type": "paraphrase",
+   "question": "How do I stop finished Jobs from piling up in the cluster?",
+   "expected_answer": "Set ttlSecondsAfterFinished so the TTL controller deletes them.",
+   "relevant_refs": [
+    {
+     "filename": "workloads-controllers-ttlafterfinished.md",
+     "quote": "a TTL (time to live) mechanism to limit the lifetime of Job objects that have finished execution"
+    }
+   ]
+  },
+  {
+   "id": "k12",
+   "type": "keyword",
+   "question": "What does backoffLimit control for a Job?",
+   "expected_answer": "How many retries before the Job is marked failed (default 6).",
+   "relevant_refs": [
+    {
+     "filename": "workloads-controllers-job.md",
+     "quote": "number of retries before considering a Job as failed"
+    }
+   ]
+  },
+  {
+   "id": "k13",
+   "type": "keyword",
+   "question": "Which access mode lets only a single Pod mount a volume?",
+   "expected_answer": "ReadWriteOncePod.",
+   "relevant_refs": [
+    {
+     "filename": "storage-persistent-volumes.md",
+     "quote": "the volume can be mounted as read-write by a single Pod"
+    }
+   ]
+  },
+  {
+   "id": "k14",
+   "type": "keyword",
+   "question": "What happens to a PersistentVolume with reclaim policy Retain when its claim is deleted?",
+   "expected_answer": "It stays, and an administrator reclaims it manually.",
+   "relevant_refs": [
+    {
+     "filename": "storage-persistent-volumes.md",
+     "quote": "The `Retain` reclaim policy allows for manual reclamation of the resource"
+    }
+   ]
+  },
+  {
+   "id": "k15",
+   "type": "paraphrase",
+   "question": "Where does Kubernetes keep all of its cluster data?",
+   "expected_answer": "In etcd, the key-value store.",
+   "relevant_refs": [
+    {
+     "filename": "overview-components.md",
+     "quote": "Consistent and highly-available key value store for all API server data."
+    }
+   ]
+  },
+  {
+   "id": "k16",
+   "type": "paraphrase",
+   "question": "Which component picks a node for a newly created Pod?",
+   "expected_answer": "kube-scheduler.",
+   "relevant_refs": [
+    {
+     "filename": "overview-components.md",
+     "quote": "Looks for Pods not yet bound to a node, and assigns each Pod to a suitable node."
+    }
+   ]
+  },
+  {
+   "id": "k17",
+   "type": "keyword",
+   "question": "What QoS class does a Pod get with no requests or limits at all?",
+   "expected_answer": "BestEffort.",
+   "relevant_refs": [
+    {
+     "filename": "workloads-pods-pod-qos.md",
+     "quote": "a Pod is `BestEffort` only if none of the Containers in the Pod have a memory limit or a memory request"
+    }
+   ]
+  },
+  {
+   "id": "k18",
+   "type": "keyword",
+   "question": "What QoS class requires requests equal to limits for every container?",
+   "expected_answer": "Guaranteed.",
+   "relevant_refs": [
+    {
+     "filename": "workloads-pods-pod-qos.md",
+     "quote": "For a Guaranteed Pod, memory requests equal memory limits."
+    }
+   ]
+  },
+  {
+   "id": "k19",
+   "type": "paraphrase",
+   "question": "How can a Service skip load balancing and give me the Pod IPs directly?",
+   "expected_answer": "Set clusterIP to None (a headless Service).",
+   "relevant_refs": [
+    {
+     "filename": "services-networking-service.md",
+     "quote": "by explicitly specifying `\"None\"` for the cluster IP address"
+    }
+   ]
+  },
+  {
+   "id": "k20",
+   "type": "keyword",
+   "question": "What is the default Service type?",
+   "expected_answer": "ClusterIP.",
+   "relevant_refs": [
+    {
+     "filename": "services-networking-service.md",
+     "quote": "This default Service type assigns an IP address from a pool of IP addresses"
+    }
+   ]
+  },
+  {
+   "id": "k21",
+   "type": "paraphrase",
+   "question": "How do I restrict which Pods can talk to each other over the network?",
+   "expected_answer": "Use NetworkPolicies (they need a network plugin that supports them).",
+   "relevant_refs": [
+    {
+     "filename": "services-networking-network-policies.md",
+     "quote": "Network policies are implemented by the network plugin."
+    }
+   ]
+  },
+  {
+   "id": "k22",
+   "type": "keyword",
+   "question": "What do init containers have to do before app containers start?",
+   "expected_answer": "Each init container must complete successfully, in order.",
+   "relevant_refs": [
+    {
+     "filename": "workloads-pods-init-containers.md",
+     "quote": "Init containers always run to completion."
+    }
+   ]
+  },
+  {
+   "id": "k23",
+   "type": "paraphrase",
+   "question": "How does Kubernetes know a container is ready to receive traffic?",
+   "expected_answer": "Through a readiness probe.",
+   "relevant_refs": [
+    {
+     "filename": "workloads-pods-probes.md",
+     "quote": "Readiness probes determine when a container is ready to accept traffic."
+    }
+   ]
+  },
+  {
+   "id": "k24",
+   "type": "keyword",
+   "question": "What happens when a liveness probe fails?",
+   "expected_answer": "The kubelet kills the container and restarts it per its restart policy.",
+   "relevant_refs": [
+    {
+     "filename": "workloads-pods-probes.md",
+     "quote": "the kubelet restarts that container"
+    }
+   ]
+  },
+  {
+   "id": "k25",
+   "type": "keyword",
+   "question": "What is the default grace period when a Pod is deleted?",
+   "expected_answer": "30 seconds.",
+   "relevant_refs": [
+    {
+     "filename": "workloads-pods-pod-termination.md",
+     "quote": "The default `terminationGracePeriodSeconds` setting is 30 seconds."
+    }
+   ]
+  },
+  {
+   "id": "k26",
+   "type": "keyword",
+   "question": "What are the default maxUnavailable and maxSurge for a Deployment rolling update?",
+   "expected_answer": "25% each.",
+   "relevant_refs": [
+    {
+     "filename": "workloads-controllers-deployment.md",
+     "quote": "(25% max unavailable)"
+    }
+   ]
+  },
+  {
+   "id": "k27",
+   "type": "paraphrase",
+   "question": "How do I go back to the previous version of a Deployment?",
+   "expected_answer": "kubectl rollout undo.",
+   "relevant_refs": [
+    {
+     "filename": "workloads-controllers-deployment.md",
+     "quote": "kubectl rollout undo deployment/nginx-deployment"
+    }
+   ]
+  },
+  {
+   "id": "k28",
+   "type": "paraphrase",
+   "question": "How can I cap the total CPU and memory a namespace may use?",
+   "expected_answer": "With a ResourceQuota.",
+   "relevant_refs": [
+    {
+     "filename": "policy-resource-quotas.md",
+     "quote": "provides constraints that limit aggregate resource consumption per namespace"
+    }
+   ]
+  },
+  {
+   "id": "k29",
+   "type": "paraphrase",
+   "question": "How do I set default resource requests for containers in a namespace?",
+   "expected_answer": "With a LimitRange.",
+   "relevant_refs": [
+    {
+     "filename": "policy-limit-range.md",
+     "quote": "the LimitRange admission controller applies default request and limit values"
+    }
+   ]
+  },
+  {
+   "id": "k30",
+   "type": "keyword",
+   "question": "Which namespaces does Kubernetes create at startup?",
+   "expected_answer": "default, kube-node-lease, kube-public and kube-system.",
+   "relevant_refs": [
+    {
+     "filename": "overview-working-with-objects-namespaces.md",
+     "quote": "kube-system"
+    }
+   ]
+  },
+  {
+   "id": "k31",
+   "type": "paraphrase",
+   "question": "How can a container read its own Pod's labels without calling the API server?",
+   "expected_answer": "Through the downward API (environment variables or a volume).",
+   "relevant_refs": [
+    {
+     "filename": "workloads-pods-downward-api.md",
+     "quote": "there are two ways to expose Pod and container fields to a running container"
+    }
+   ]
+  },
+  {
+   "id": "k32",
+   "type": "paraphrase",
+   "question": "How do I give a Pod permissions to call the Kubernetes API?",
+   "expected_answer": "Give it a ServiceAccount bound to the right RBAC roles.",
+   "relevant_refs": [
+    {
+     "filename": "security-service-accounts.md",
+     "quote": "provides a distinct identity in a Kubernetes cluster"
+    }
+   ]
+  },
+  {
+   "id": "k33",
+   "type": "keyword",
+   "question": "Which Pod Security Standard is the most restrictive?",
+   "expected_answer": "Restricted.",
+   "relevant_refs": [
+    {
+     "filename": "security-pod-security-standards.md",
+     "quote": "Heavily restricted policy, following current Pod hardening best practices."
+    }
+   ]
+  },
+  {
+   "id": "k34",
+   "type": "paraphrase",
+   "question": "What stops an object from being deleted until cleanup has finished?",
+   "expected_answer": "Finalizers.",
+   "relevant_refs": [
+    {
+     "filename": "overview-working-with-objects-finalizers.md",
+     "quote": "perform specific cleanup tasks before deleting the target resource"
+    }
+   ]
+  },
+  {
+   "id": "k35",
+   "type": "paraphrase",
+   "question": "How can the scaling of Pods follow CPU usage automatically?",
+   "expected_answer": "A HorizontalPodAutoscaler.",
+   "relevant_refs": [
+    {
+     "filename": "workloads-autoscaling-horizontal-pod-autoscale.md",
+     "quote": "with the aim of automatically scaling capacity to match demand"
+    }
+   ]
+  },
+  {
+   "id": "k36",
+   "type": "paraphrase",
+   "question": "How do I keep a Pod off nodes unless it explicitly tolerates them?",
+   "expected_answer": "Taint the nodes; only Pods with a matching toleration are scheduled there.",
+   "relevant_refs": [
+    {
+     "filename": "scheduling-eviction-taint-and-toleration.md",
+     "quote": "they allow a node to repel a set of pods"
+    }
+   ]
+  },
+  {
+   "id": "k37",
+   "type": "paraphrase",
+   "question": "How do I spread replicas evenly across zones?",
+   "expected_answer": "Use topology spread constraints.",
+   "relevant_refs": [
+    {
+     "filename": "scheduling-eviction-topology-spread-constraints.md",
+     "quote": "to control how Pods are spread across your cluster among failure-domains"
+    }
+   ]
+  },
+  {
+   "id": "k38",
+   "type": "keyword",
+   "question": "Are Secrets encrypted in etcd by default?",
+   "expected_answer": "No: by default they are stored unencrypted in etcd; enable encryption at rest.",
+   "relevant_refs": [
+    {
+     "filename": "configuration-secret.md",
+     "quote": "stored unencrypted in the API server's underlying data store"
+    }
+   ]
+  },
+  {
+   "id": "k39",
+   "type": "paraphrase",
+   "question": "How do I limit how many replicas can be down at once during voluntary disruptions like node drains?",
+   "expected_answer": "With a PodDisruptionBudget.",
+   "relevant_refs": [
+    {
+     "filename": "workloads-pods-disruptions.md",
+     "quote": "A PDB limits the number of Pods of a replicated application that are down simultaneously"
+    }
+   ]
+  },
+  {
+   "id": "k40",
+   "type": "keyword",
+   "question": "Which kubelet-managed Pods are defined by files on the node rather than through the API server?",
+   "expected_answer": "Static Pods.",
+   "relevant_refs": [
+    {
+     "filename": "workloads-pods-static-pods.md",
+     "quote": "are managed directly by the kubelet daemon on a specific node, without the API server observing them"
+    }
+   ]
+  }
+ ]
+}
